@@ -138,29 +138,33 @@ model Setting {
 }
 
 model User {
-  id            String           @id @default(cuid())
-  email         String           @unique // stored lowercase
-  name          String?
-  passwordHash  String? // scrypt; null for Google-only accounts
-  googleId      String?          @unique
-  role          Role             @default(USER)
-  trackAccess   TrackAccess      @default(BOTH) // which tracks this account may use; gates screens and caps
-  cohort        String? // "A" | "B" for pilot users, copied from the waitlist entry when the invite is accepted
-  freeUntil     DateTime? // free access ends here (copied from the waitlist entry)
-  foundingUntil DateTime? // founding-member pricing ends here (copied from the waitlist entry)
-  createdAt     DateTime         @default(now())
-  lastLoginAt   DateTime?
-  sessions      Session[]
-  companies     Company[]
-  opportunities Opportunity[]
-  invitesSent   Invite[]         @relation("InvitedBy")
-  invite        Invite?          @relation("AcceptedBy")
-  credits       CreditLedger[]
-  subscription  Subscription?
-  payments      Payment[]
-  feedback      Feedback[]
-  events        AnalyticsEvent[]
-  kyc           UserProfile?
+  id              String           @id @default(cuid())
+  email           String           @unique // stored lowercase
+  name            String?
+  passwordHash    String? // scrypt; null for Google-only accounts
+  googleId        String?          @unique
+  role            Role             @default(USER)
+  trackAccess     TrackAccess      @default(BOTH) // which tracks this account may use; gates screens and caps
+  cohort          String? // "A" | "B" for pilot users, copied from the waitlist entry when the invite is accepted
+  freeUntil       DateTime? // free access ends here (copied from the waitlist entry)
+  foundingUntil   DateTime? // founding-member pricing ends here (copied from the waitlist entry)
+  createdAt       DateTime         @default(now())
+  lastLoginAt     DateTime?
+  sessions        Session[]
+  companies       Company[]
+  opportunities   Opportunity[]
+  invitesSent     Invite[]         @relation("InvitedBy")
+  invite          Invite?          @relation("AcceptedBy")
+  credits         CreditLedger[]
+  subscription    Subscription?
+  payments        Payment[]
+  feedback        Feedback[]
+  events          AnalyticsEvent[]
+  kyc             UserProfile?
+  creditLots      CreditLot[]
+  aiCalls         AiCall[]
+  /// Admin overrides of the credit limits for this account: { dailyLimit?, perMinute?, monthlyCaps?: { JOB?, PITCH? }, costs?: { action: n } }
+  creditOverrides Json?
 }
 
 /// Which tracks an account may use. Opportunity.track stays JOB | PITCH: a single item is one or the other.
@@ -195,36 +199,82 @@ model Invite {
   @@index([email, status])
 }
 
-/// One row per credit-consuming action; balance = sum(credits).
+/// One row per credit movement: the history. Spendable credits live in CreditLot; balance = sum(credits) once expiries are swept.
 model CreditLedger {
   id              String   @id @default(cuid())
   userId          String
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  action          String // e.g. cv_generated, pitch_written, research, grant, purchase
+  action          String // application | import | pitch | research | followup | refund:<action> | grant | signup_grant | purchase | allowance | expire
   credits         Int // negative = spent, positive = granted
   costEstimateKes Decimal  @default(0) @db.Decimal(12, 2) // estimated provider cost of the action
+  note            String? // what it was for ("Cover letter: Safaricom") or why credits were granted
+  actorId         String? // the admin who granted or removed credits
+  lotUse          Json? // [{ lot, n }]: which lots a charge drew from, so a refund can put the credits back
+  refundOf        String? // for refund rows: the ledger row refunded
   createdAt       DateTime @default(now())
 
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+}
+
+/// A batch of spendable credits. Charges draw from the lot that expires first (plan allowance before top-ups, which never expire).
+model CreditLot {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source    String // allowance | topup | grant | signup | legacy
+  credits   Int // as granted
+  remaining Int
+  expiresAt DateTime? // null = never
+  paymentId String?
+  note      String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, remaining])
+}
+
+/// One row per AI provider call, with real token counts and cost. Written before the call (so failed but billed calls count) and completed after.
+model AiCall {
+  id           String   @id @default(cuid())
+  userId       String? // null for background work with no account (the scan)
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  ledgerId     String? // the credit charge this call served, if any
+  provider     String // claude | openai | deepseek | gemini
+  model        String
+  kind         String // text | research
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  searches     Int      @default(0) // web searches billed separately
+  costUsd      Decimal  @default(0) @db.Decimal(12, 6)
+  costKes      Decimal  @default(0) @db.Decimal(12, 2)
+  ok           Boolean? // null while running
+  error        String?
+  durationMs   Int?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([provider, createdAt])
+  @@index([ledgerId])
   @@index([userId, createdAt])
 }
 
 model Feedback {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind      String   @default("general") // general | bug | idea
-  rating    Int? // 1-5
-  message   String
-  page      String?
-  status    String   @default("NEW") // NEW | READ | RESOLVED
-  adminNote String? // private note from the administrator
+  id           String               @id @default(cuid())
+  userId       String
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind         String               @default("general") // general | bug | idea
+  rating       Int? // 1-5
+  message      String
+  page         String?
+  status       String               @default("NEW") // NEW | READ | RESOLVED
+  adminNote    String? // private note from the administrator
   // How to get back to the sender. Prefilled from the account, editable per message.
   contactName  String?
   contactEmail String?
   contactPhone String?
-  allowContact Boolean  @default(true) // false = the sender asked not to be contacted
+  allowContact Boolean              @default(true) // false = the sender asked not to be contacted
   attachments  FeedbackAttachment[]
-  createdAt DateTime @default(now())
+  createdAt    DateTime             @default(now())
 
   @@index([userId, createdAt])
   @@index([status, createdAt])

@@ -16,7 +16,7 @@ const csp = [
   "frame-ancestors 'self'",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://accounts.google.com",
+  "form-action 'self' https://accounts.google.com https://checkout.paystack.com",
   ...(dev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 

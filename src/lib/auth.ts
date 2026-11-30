@@ -11,6 +11,7 @@ import { redirect } from "next/navigation";
 import { Prisma, type User } from "@prisma/client";
 import { cfg, loadConfig } from "@/lib/config";
 import { db } from "@/lib/db";
+import { grantCredits } from "@/lib/credits";
 import { logEvent } from "@/lib/analytics";
 import { KYC_FLAGS } from "@/lib/kyc";
 import { rateLimited, ipFrom } from "@/lib/rate-limit";
@@ -172,7 +173,7 @@ export async function registerMember(data: { token: string | null | undefined; n
         if (invite.waitlistEntryId) await tx.waitlistEntry.update({ where: { id: invite.waitlistEntryId }, data: { status: "ACTIVE" } });
       }
       const grant = cfg().credits.signupGrant;
-      if (grant > 0) await tx.creditLedger.create({ data: { userId: created.id, action: "signup_grant", credits: grant } });
+      if (grant > 0) await grantCredits(created.id, grant, "signup_grant", tx, { source: "signup" });
       return created;
     });
     void logEvent("signup", user.id, { track: user.trackAccess });

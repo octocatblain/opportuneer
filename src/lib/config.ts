@@ -47,7 +47,18 @@ export type AppConfig = {
   packages: Package[];
   serviceLines: Record<string, string[]>;
   searchTerms: string[];
-  ai: { providers: string; claudeModel: string; openaiModel: string; geminiModel: string };
+  ai: {
+    providers: string;
+    claudeModel: string;
+    openaiModel: string;
+    geminiModel: string;
+    /** USD per million tokens, by model id or id prefix (the longest matching key wins). Used to cost every AI call. */
+    pricesUsd: Record<string, { input: number; output: number }>;
+    /** USD per web search, by provider, where the provider bills searches separately from tokens. */
+    searchUsd: Record<string, number>;
+    /** Monthly budget per provider in KES on real call cost; once reached the provider is skipped until next month (0 = no budget). */
+    budgetsKes: Record<string, number>;
+  };
   gmail: { account: string };
   auth: { allowedEmails: string[]; sessionDays: number; allowPassword: boolean; allowGoogle: boolean };
   /** Usage limits for regular users (the superuser is never limited). Costs are in credits; costKes is our estimated provider cost per action. */
@@ -61,6 +72,10 @@ export type AppConfig = {
     perMinute: number; // max AI actions per user per minute, against double-clicks and scripts (0 = unlimited)
     /** Global monthly spend guard on estimated provider cost (KES). 0 disables a threshold. */
     killSwitch: { alertKes: number; pauseKes: number };
+    /** Email the user when their balance drops below this many credits (0 = never). */
+    lowBalanceAt: number;
+    /** Email users when they reach a monthly cap. */
+    capEmails: boolean;
   };
 };
 
@@ -85,6 +100,20 @@ export function defaultConfig(): AppConfig {
       claudeModel: process.env.ANTHROPIC_MODEL || "claude-opus-5-5",
       openaiModel: process.env.OPENAI_MODEL || "gpt-5",
       geminiModel: process.env.GEMINI_MODEL || "gemini-flash-latest",
+      // List prices; edit when a provider changes them. DeepSeek: peak-hour rates (off-peak is half). Gemini: 0 for the free tier.
+      pricesUsd: {
+        "claude-fable-5-2": { input: 8, output: 40 },
+        "claude-opus-5-5": { input: 4, output: 20 },
+        "claude-opus-5": { input: 5, output: 25 },
+        "claude-sonnet-5": { input: 2, output: 10 },
+        "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+        "gpt-5": { input: 1.25, output: 10 },
+        "deepseek-flash": { input: 0.3, output: 1.2 },
+        "deepseek-v4-pro": { input: 1.32, output: 3.96 },
+        gemini: { input: 0, output: 0 },
+      },
+      searchUsd: { claude: 0.01, openai: 0.01, deepseek: 0, gemini: 0 },
+      budgetsKes: { claude: 0, openai: 0, deepseek: 0, gemini: 0 },
     },
     gmail: { account: process.env.GMAIL_ACCOUNT || profile.email },
     // Who may sign in. The very first account ever created is always allowed and becomes the owner.
@@ -98,6 +127,8 @@ export function defaultConfig(): AppConfig {
       dailyLimit: 30,
       perMinute: 8,
       killSwitch: { alertKes: 6000, pauseKes: 8000 },
+      lowBalanceAt: 20,
+      capEmails: true,
     },
   });
 }
@@ -126,6 +157,9 @@ export async function loadUserConfig(userId: string): Promise<AppConfig> {
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, email: true, name: true, kyc: true } });
   return user ? applyUserPrefs(base, user, user.kyc) : base;
 }
+
+/** The account cfg() is currently resolved for (inside runForUser), if any. */
+export const scopedUserId = (): string | undefined => scope.getStore()?.userId;
 
 /** Run fn with cfg() resolved for this account. Re-entrant: nested calls for the same account reuse the scope. */
 export async function runForUser<T>(userId: string, fn: () => Promise<T>): Promise<T> {

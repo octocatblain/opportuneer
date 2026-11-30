@@ -25,6 +25,7 @@ import { assembleHtml, loadCvParts } from "@/lib/cv";
 import { htmlToPdf, letterHtml, markdownHtml, STORAGE_DIR } from "@/lib/pdf";
 import { createDraft } from "@/lib/gmail";
 import { providerChain } from "@/lib/ai";
+import { withAiContext } from "@/lib/ai/usage";
 
 /** Run an account-scoped function (first argument is the user id) inside that account's config. */
 function scoped<A extends [string, ...unknown[]], R>(fn: (...a: A) => Promise<R>) {
@@ -92,13 +93,27 @@ async function rescoreCompanyImpl(userId: string, id: string) {
 export async function aboutCompanyById(userId: string, id: string) {
   await loadConfig();
   const c = await db.company.findFirstOrThrow({ where: { id, userId }, include: { opportunities: { orderBy: { createdAt: "desc" }, take: 1, select: { title: true } } } });
-  const r = await researchCompanyProfile({ name: c.name, website: c.website, location: c.location, industry: c.industry, jobTitle: c.opportunities[0]?.title });
+  // Not charged in credits, but its real cost is logged against the account.
+  const r = await withAiContext({ userId }, () => researchCompanyProfile({ name: c.name, website: c.website, location: c.location, industry: c.industry, jobTitle: c.opportunities[0]?.title }));
   if (!r.about) throw new Error(`Couldn't confidently identify "${c.name}" on the web. Add its website on the company page and try again.`);
   await db.company.update({ where: { id }, data: { about: r.about, aboutSources: r.sources.slice(0, 6), aboutAt: new Date() } });
 }
 
+// What a charged action was for, shown in the usage history ("Data Analyst at Safaricom").
+async function companyLabel(id: string) {
+  return (await db.company.findUnique({ where: { id }, select: { name: true } }))?.name;
+}
+function oppLabel(o: { title: string } | null | undefined, company?: string | null) {
+  if (!o) return null;
+  return company && !o.title.includes(company) ? `${o.title} at ${company}` : o.title;
+}
+async function oppLabelById(id: string) {
+  const o = await db.opportunity.findUnique({ where: { id }, select: { title: true, company: { select: { name: true } } } });
+  return oppLabel(o, o?.company?.name);
+}
+
 export function researchCompanyById(userId: string, id: string, extraText = "") {
-  return withCredits(userId, "research", () => researchCompanyByIdRun(userId, id, extraText));
+  return withCredits(userId, "research", () => researchCompanyByIdRun(userId, id, extraText), undefined, () => companyLabel(id));
 }
 
 async function researchCompanyByIdRunImpl(userId: string, id: string, extraText = "") {
@@ -272,7 +287,7 @@ async function doScanImpl(userId: string) {
 
 /** Paste a job description or a URL (LinkedIn: paste the text, not the link). */
 export function importJob(userId: string, input: { text?: string; url?: string; source?: string }) {
-  return withCredits(userId, "import", () => importJobRun(userId, input));
+  return withCredits(userId, "import", () => importJobRun(userId, input), undefined, (opp) => oppLabel(opp));
 }
 
 async function importJobRunImpl(userId: string, input: { text?: string; url?: string; source?: string }) {
@@ -335,7 +350,7 @@ async function archiveCopy(rel: string, name: string) {
 }
 
 export function generateApplication(userId: string, id: string) {
-  return withCredits(userId, "application", () => generateApplicationRun(userId, id));
+  return withCredits(userId, "application", () => generateApplicationRun(userId, id), undefined, () => oppLabelById(id));
 }
 
 async function generateApplicationRunImpl(userId: string, id: string) {
@@ -394,7 +409,7 @@ async function startPitchImpl(userId: string, companyId: string) {
 }
 
 export function generatePitch(userId: string, id: string) {
-  return withCredits(userId, "pitch", () => generatePitchRun(userId, id));
+  return withCredits(userId, "pitch", () => generatePitchRun(userId, id), undefined, () => oppLabelById(id));
 }
 
 async function generatePitchRunImpl(userId: string, id: string) {
@@ -432,7 +447,7 @@ async function generatePitchRunImpl(userId: string, id: string) {
 }
 
 export function generateFollowUp(userId: string, id: string) {
-  return withCredits(userId, "followup", () => generateFollowUpRun(userId, id));
+  return withCredits(userId, "followup", () => generateFollowUpRun(userId, id), undefined, () => oppLabelById(id));
 }
 
 async function generateFollowUpRunImpl(userId: string, id: string) {

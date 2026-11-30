@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { db } from "../src/lib/db";
 import { sha256 } from "../src/lib/auth-crypto";
+import { grantCredits } from "../src/lib/credits";
 
 /** Every test refuses to run against anything but a database whose name ends in _test (scripts/test.ts creates it). */
 export function assertTestDb() {
@@ -28,7 +29,7 @@ export async function makeUser(label: string, data: { role?: "USER" | "SUPERUSER
     const now = new Date();
     await db.userProfile.create({ data: { userId: user.id, basicsDoneAt: now, resumeText: "x".repeat(200), resumePath: "resumes/test/resume.txt", jobDoneAt: access !== "PITCH" ? now : null, pitchDoneAt: access !== "JOB" ? now : null } });
   }
-  if (data.credits) await db.creditLedger.create({ data: { userId: user.id, action: "grant", credits: data.credits } });
+  if (data.credits) await grantCredits(user.id, data.credits, "grant");
   const token = randomBytes(32).toString("base64url");
   await db.session.create({ data: { tokenHash: sha256(token), userId: user.id, method: "password", expiresAt: new Date(Date.now() + 3600_000) } });
   return { id: user.id, email, token, cookie: `opp_session=${token}` };

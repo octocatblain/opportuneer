@@ -16,7 +16,8 @@ export default async function AdminConfig({ searchParams }: { searchParams: Prom
   const full = await loadConfig();
   const { company, packages, payFloors, profile, titleFamilies, industries, locations } = full;
   const KES_PER_USD = full.fx.kesPerUsd;
-  const ai = aiStatus();
+  const ai = await aiStatus();
+  const ksh = (n: number) => `KSh ${Math.round(n).toLocaleString("en-KE")}`;
   const offer = await foundingOfferActive(admin.id);
 
   return (
@@ -46,11 +47,21 @@ export default async function AdminConfig({ searchParams }: { searchParams: Prom
               Paid calls today (Claude + OpenAI + DeepSeek): <b>{ai.paidCallsToday}</b> of {ai.paidCallLimit}
             </li>
             <li>
+              Real cost this month:{" "}
+              {(["claude", "openai", "deepseek", "gemini"] as const).map((p, i) => (
+                <span key={p}>
+                  {i > 0 && " · "}
+                  {p} <b>{ksh(ai.spentKes[p] ?? 0)}</b>
+                  {(ai.budgetsKes[p] ?? 0) > 0 && ` of ${ksh(ai.budgetsKes[p])}`}
+                </span>
+              ))}
+            </li>
+            <li>
               Order tried: <b>{ai.order.join(", then ")}</b>
               {ai.order[0] === "mock" && <span className="text-warn-ink"> (add a key to .env to get real drafts)</span>}
             </li>
           </ul>
-          <p className="mt-2 text-xs text-muted">Every provider with a key in .env is used: AI_PROVIDERS sets the order, and a keyed provider it leaves out is tried after the listed ones. API keys stay in .env.</p>
+          <p className="mt-2 text-xs text-muted">Every provider with a key in .env is used: AI_PROVIDERS sets the order, and a keyed provider it leaves out is tried after the listed ones. API keys stay in .env. Model prices, search prices and monthly provider budgets (budgetsKes, 0 = none) are in section &quot;ai&quot; below; a provider over its budget is skipped until the 1st.</p>
           {ai.gemini && (
             <p className="mt-2 text-xs text-warn-ink">
               Gemini&apos;s free tier may let Google use prompts (including your CV details) to improve its products. Keep it last in AI_PROVIDERS once you

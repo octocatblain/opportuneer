@@ -1,10 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
-import fs from "node:fs";
-import path from "node:path";
 import type { z } from "zod";
 import { cfg } from "@/lib/config";
+import { dailyPaidLimit, paidCallsToday, providerSpendThisMonth, trackCall, type Tracked, type Usage } from "@/lib/ai/usage";
 
 export type GenerateOptions = {
   system: string;
@@ -18,13 +17,33 @@ export type GenerateOptions = {
 export interface AIProvider {
   name: string;
   available(): boolean;
-  generate(opts: GenerateOptions): Promise<string>;
+  /** The model a call with this effort will ask for (the answer may report another, e.g. after a fallback). */
+  model(effort: GenerateOptions["effort"]): string;
+  generate(opts: GenerateOptions): Promise<Tracked<string>>;
 }
 
+/** Messages API usage, with cache writes and reads weighted to their price relative to plain input. */
+function messagesUsage(u: { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null; server_tool_use?: { web_search_requests?: number } | null }): Usage {
+  return {
+    input: u.input_tokens + (u.cache_creation_input_tokens ?? 0) * 1.25 + (u.cache_read_input_tokens ?? 0) * 0.1,
+    output: u.output_tokens,
+    searches: u.server_tool_use?.web_search_requests ?? 0,
+  };
+}
+const addUsage = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, output: a.output + b.output, searches: (a.searches ?? 0) + (b.searches ?? 0) });
+
 // ---------- Claude ----------
+const CLAUDE_DEFAULT_MODEL = "claude-sonnet-5-5";
+/** ANTHROPIC_MODEL for everything; ANTHROPIC_PREMIUM_MODEL (optional) for the high-effort writing tasks (CV, cover letter, pitch, proposal). */
+function claudeModel(effort: GenerateOptions["effort"]) {
+  const base = process.env.ANTHROPIC_MODEL || CLAUDE_DEFAULT_MODEL;
+  return effort === "high" ? process.env.ANTHROPIC_PREMIUM_MODEL || base : base;
+}
+
 const claude: AIProvider = {
   name: "claude",
   available: () => Boolean(process.env.ANTHROPIC_API_KEY),
+  model: claudeModel,
   async generate({ system, prompt, maxTokens = 32000, effort = "high" }) {
     const client = new Anthropic();
     const stream = client.beta.messages.stream({
@@ -43,21 +62,15 @@ const claude: AIProvider = {
       .map((b) => (b as { text: string }).text)
       .join("");
     if (!text) throw new Error(`Claude returned no text (stop_reason: ${msg.stop_reason})`);
-    return text;
+    return { value: text, model: msg.model, usage: messagesUsage(msg.usage) };
   },
 };
-
-const CLAUDE_DEFAULT_MODEL = "claude-sonnet-5-5";
-/** ANTHROPIC_MODEL for everything; ANTHROPIC_PREMIUM_MODEL (optional) for the high-effort writing tasks (CV, cover letter, pitch, proposal). */
-function claudeModel(effort: GenerateOptions["effort"]) {
-  const base = process.env.ANTHROPIC_MODEL || CLAUDE_DEFAULT_MODEL;
-  return effort === "high" ? process.env.ANTHROPIC_PREMIUM_MODEL || base : base;
-}
 
 // ---------- OpenAI ----------
 const openai: AIProvider = {
   name: "openai",
   available: () => Boolean(process.env.OPENAI_API_KEY),
+  model: () => cfg().ai.openaiModel,
   async generate({ system, prompt, maxTokens = 32000 }) {
     const client = new OpenAI();
     const res = await client.responses.create({
@@ -67,7 +80,7 @@ const openai: AIProvider = {
       max_output_tokens: maxTokens,
     });
     if (!res.output_text) throw new Error("OpenAI returned no text");
-    return res.output_text;
+    return { value: res.output_text, model: res.model, usage: { input: res.usage?.input_tokens ?? 0, output: res.usage?.output_tokens ?? 0 } };
   },
 };
 
@@ -79,16 +92,14 @@ function deepseekModel(effort: GenerateOptions["effort"]) {
   const base = process.env.DEEPSEEK_MODEL || DEEPSEEK_DEFAULT_MODEL;
   return effort === "high" ? process.env.DEEPSEEK_PREMIUM_MODEL || base : base;
 }
+const deepseekBase = () => (process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
 
 const deepseek: AIProvider = {
   name: "deepseek",
   available: () => Boolean(process.env.DEEPSEEK_API_KEY),
+  model: deepseekModel,
   async generate({ system, prompt, maxTokens = 32000, effort = "high" }) {
-    const client = new OpenAI({
-      apiKey: process.env.DEEPSEEK_API_KEY,
-      baseURL: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com",
-      timeout: 180_000,
-    });
+    const client = new OpenAI({ apiKey: process.env.DEEPSEEK_API_KEY, baseURL: deepseekBase(), timeout: 180_000 });
     const res = await client.chat.completions.create({
       model: deepseekModel(effort),
       max_tokens: maxTokens,
@@ -99,14 +110,22 @@ const deepseek: AIProvider = {
     });
     const text = res.choices[0]?.message?.content;
     if (!text) throw new Error(`DeepSeek returned no text (finish_reason: ${res.choices[0]?.finish_reason ?? "unknown"})`);
-    return text;
+    return { value: text, model: res.model || deepseekModel(effort), usage: { input: res.usage?.prompt_tokens ?? 0, output: res.usage?.completion_tokens ?? 0 } };
   },
 };
 
 // ---------- Gemini (free tier available via Google AI Studio) ----------
+const GEMINI_DEFAULT_MODELS = "gemini-flash-latest,gemini-3.8-flash,gemini-flash-lite-latest";
+function geminiModels() {
+  return (process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODELS).split(",").map((m) => m.trim()).filter(Boolean);
+}
+type GeminiUsage = { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } | undefined;
+const geminiUsage = (u: GeminiUsage): Usage => ({ input: u?.promptTokenCount ?? 0, output: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0) });
+
 const gemini: AIProvider = {
   name: "gemini",
   available: () => Boolean(process.env.GEMINI_API_KEY),
+  model: () => geminiModels()[0] ?? "gemini",
   async generate({ system, prompt, maxTokens = 32000 }) {
     // v1beta: the "-latest" aliases (e.g. gemini-flash-latest) and preview models only exist there, not on v1.
     // The timeout stops a request to an overloaded model from hanging; long CV/proposal writes still fit in it.
@@ -121,7 +140,7 @@ const gemini: AIProvider = {
           config: { systemInstruction: system, maxOutputTokens: maxTokens },
         });
         if (!res.text) throw new Error(`returned no text (${res.candidates?.[0]?.finishReason ?? "unknown reason"})`);
-        return res.text;
+        return { value: res.text, model, usage: geminiUsage(res.usageMetadata) };
       } catch (e) {
         errors.push(`${model}: ${(e as Error).message.slice(0, 200)}`);
       }
@@ -129,11 +148,6 @@ const gemini: AIProvider = {
     throw new Error(errors.join(" | "));
   },
 };
-
-const GEMINI_DEFAULT_MODELS = "gemini-flash-latest,gemini-3.8-flash,gemini-flash-lite-latest";
-function geminiModels() {
-  return (process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODELS).split(",").map((m) => m.trim()).filter(Boolean);
-}
 
 // ---------- Web research (each provider's own live web search) ----------
 type ResearchOptions = { system: string; prompt: string; maxTokens: number };
@@ -179,15 +193,16 @@ function readMessagesResearch(blocks: unknown[]): { text: string; sources: Sourc
 }
 
 /** Claude with the server-side web_search tool. Resumes when a long search turn pauses (stop_reason "pause_turn"). */
-async function claudeResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Grounded> {
+async function claudeResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Tracked<Grounded>> {
   const client = new Anthropic();
-  const model = claudeModel("medium");
+  let model = claudeModel("medium");
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt }];
   const blocks: Anthropic.Beta.BetaContentBlock[] = [];
+  let usage: Usage = { input: 0, output: 0, searches: 0 };
   for (let turn = 0; turn < 4; turn++) {
     const msg = await client.beta.messages
       .stream({
-        model,
+        model: claudeModel("medium"),
         max_tokens: Math.max(maxTokens, 16000), // thinking and search results share this budget
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
@@ -197,6 +212,8 @@ async function claudeResearch({ system, prompt, maxTokens }: ResearchOptions): P
         tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }],
       })
       .finalMessage();
+    usage = addUsage(usage, messagesUsage(msg.usage));
+    model = msg.model;
     if (msg.stop_reason === "refusal") throw new Error("Claude declined this request");
     blocks.push(...msg.content);
     if (msg.stop_reason !== "pause_turn") break;
@@ -204,14 +221,13 @@ async function claudeResearch({ system, prompt, maxTokens }: ResearchOptions): P
   }
   const { text, sources } = readMessagesResearch(blocks);
   if (!text) throw new Error("Claude returned no text");
-  return { text, sources, model };
+  return { value: { text, sources, model }, model, usage };
 }
 
 /** OpenAI with the Responses API web_search tool; sources are the url_citation annotations on the answer. */
-async function openaiResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Grounded> {
-  const model = cfg().ai.openaiModel;
+async function openaiResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Tracked<Grounded>> {
   const res = await new OpenAI().responses.create({
-    model,
+    model: cfg().ai.openaiModel,
     instructions: system,
     input: prompt,
     max_output_tokens: Math.max(maxTokens, 16000), // reasoning tokens count against this
@@ -226,21 +242,21 @@ async function openaiResearch({ system, prompt, maxTokens }: ResearchOptions): P
       for (const a of part.annotations) if (a.type === "url_citation") cites.push({ url: a.url, title: a.title });
     }
   }
-  return { text: res.output_text, sources: uniqueSources(cites).slice(0, 10), model };
+  const searches = res.output.filter((i) => i.type === "web_search_call").length;
+  return {
+    value: { text: res.output_text, sources: uniqueSources(cites).slice(0, 10), model: res.model },
+    model: res.model,
+    usage: { input: res.usage?.input_tokens ?? 0, output: res.usage?.output_tokens ?? 0, searches },
+  };
 }
 
 /**
  * DeepSeek with its server-side deepseek_web_search tool, through DeepSeek's Anthropic-compatible endpoint: that is the one
  * whose response format (web_search_tool_result blocks and web_search_result_location citations) DeepSeek documents.
  */
-async function deepseekResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Grounded> {
+async function deepseekResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Tracked<Grounded>> {
   const model = deepseekModel("medium");
-  const client = new Anthropic({
-    apiKey: process.env.DEEPSEEK_API_KEY,
-    authToken: null,
-    baseURL: `${(process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "")}/anthropic`,
-    timeout: 180_000,
-  });
+  const client = new Anthropic({ apiKey: process.env.DEEPSEEK_API_KEY, authToken: null, baseURL: `${deepseekBase()}/anthropic`, timeout: 180_000 });
   const msg = await client.messages.create({
     model,
     max_tokens: Math.max(maxTokens, 8000),
@@ -251,11 +267,11 @@ async function deepseekResearch({ system, prompt, maxTokens }: ResearchOptions):
   });
   const { text, sources } = readMessagesResearch(msg.content);
   if (!text) throw new Error(`DeepSeek returned no text (stop_reason: ${msg.stop_reason})`);
-  return { text, sources, model };
+  return { value: { text, sources, model }, model, usage: messagesUsage(msg.usage) };
 }
 
 /** Gemini with Google Search grounding; tries each model in GEMINI_MODEL in turn. */
-async function geminiResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Grounded> {
+async function geminiResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Tracked<Grounded>> {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: "v1beta", httpOptions: { timeout: 120_000 } });
   const errors: string[] = [];
   for (const model of geminiModels()) {
@@ -267,7 +283,7 @@ async function geminiResearch({ system, prompt, maxTokens }: ResearchOptions): P
       });
       if (!res.text) throw new Error(`returned no text (${res.candidates?.[0]?.finishReason ?? "unknown reason"})`);
       const chunks = res.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-      return { text: res.text, sources: uniqueSources(chunks.map((ch) => ({ url: ch.web?.uri, title: ch.web?.title }))), model };
+      return { value: { text: res.text, sources: uniqueSources(chunks.map((ch) => ({ url: ch.web?.uri, title: ch.web?.title }))), model }, model, usage: geminiUsage(res.usageMetadata) };
     } catch (e) {
       errors.push(`${model}: ${(e as Error).message.slice(0, 200)}`);
     }
@@ -275,7 +291,7 @@ async function geminiResearch({ system, prompt, maxTokens }: ResearchOptions): P
   throw new Error(errors.join(" | "));
 }
 
-const researchers: Record<string, (opts: ResearchOptions) => Promise<Grounded>> = {
+const researchers: Record<string, (opts: ResearchOptions) => Promise<Tracked<Grounded>>> = {
   claude: claudeResearch,
   openai: openaiResearch,
   deepseek: deepseekResearch,
@@ -292,7 +308,7 @@ export async function generateGroundedText(opts: { system: string; prompt: strin
   const errors: string[] = [];
   for (const p of chain) {
     try {
-      return await withPaidCap(p.name, () => researchers[p.name]({ system: opts.system, prompt: opts.prompt, maxTokens: opts.maxTokens ?? 4000 }));
+      return await trackCall(p.name, "research", p.model("medium"), () => researchers[p.name]({ system: opts.system, prompt: opts.prompt, maxTokens: opts.maxTokens ?? 4000 }));
     } catch (e) {
       errors.push(`${p.name}: ${(e as Error).message.slice(0, 300)}`);
     }
@@ -304,64 +320,21 @@ export async function generateGroundedText(opts: { system: string; prompt: strin
 const mock: AIProvider = {
   name: "mock",
   available: () => true,
+  model: () => "mock",
   async generate({ prompt }) {
-    return JSON.stringify({
+    const value = JSON.stringify({
       _mock: true,
       note: "No AI key configured. Add GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY or DEEPSEEK_API_KEY to .env to get real drafts.",
       promptPreview: prompt.slice(0, 200),
     });
+    return { value, model: "mock", usage: { input: 0, output: 0 } };
   },
 };
 
-// ---------- Daily cap on paid calls ----------
-// Claude, OpenAI and DeepSeek bill per call; this stops a runaway scan or retry loop from spending all day.
-// Counts are kept in storage/ai-usage.json so the web app and the `npm run scan` task share them.
-const PAID = new Set(["claude", "openai", "deepseek"]);
-const USAGE_FILE = path.join(process.cwd(), "storage", "ai-usage.json");
-type Usage = { date: string; calls: Record<string, number> };
-
-function today() {
-  return new Date().toLocaleDateString("en-CA"); // local YYYY-MM-DD
-}
-function readUsage(): Usage {
-  try {
-    const u = JSON.parse(fs.readFileSync(USAGE_FILE, "utf8")) as Usage;
-    if (u.date === today() && u.calls) return u;
-  } catch {
-    // missing or unreadable file: start a fresh day
-  }
-  return { date: today(), calls: {} };
-}
-function dailyPaidLimit() {
-  const n = Number(process.env.AI_DAILY_PAID_CALL_LIMIT || 60);
-  return Number.isFinite(n) && n >= 0 ? n : 60;
-}
-function paidCallsToday(u = readUsage()) {
-  return Object.entries(u.calls).reduce((sum, [k, v]) => sum + (PAID.has(k) ? v : 0), 0);
-}
-function recordCall(provider: string) {
-  const u = readUsage();
-  u.calls[provider] = (u.calls[provider] ?? 0) + 1;
-  try {
-    fs.mkdirSync(path.dirname(USAGE_FILE), { recursive: true });
-    fs.writeFileSync(USAGE_FILE, JSON.stringify(u, null, 2));
-  } catch {
-    // usage tracking must never break generation
-  }
-}
-
-/** Runs one provider call, refusing paid providers once today's cap is reached. */
-async function withPaidCap<T>(provider: string, call: () => Promise<T>): Promise<T> {
-  if (PAID.has(provider)) {
-    const limit = dailyPaidLimit();
-    if (paidCallsToday() >= limit) throw new Error(`daily paid-call limit reached (${limit}); raise AI_DAILY_PAID_CALL_LIMIT in .env`);
-    recordCall(provider); // counted before the call: a failed request may still be billed
-  }
-  return call();
-}
-
-function callProvider(p: AIProvider, opts: GenerateOptions): Promise<string> {
-  return withPaidCap(p.name, () => p.generate(opts));
+/** One provider call, logged with its real cost; paid providers stop at the daily cap and at their monthly budget. */
+async function callProvider(p: AIProvider, opts: GenerateOptions): Promise<string> {
+  if (p.name === "mock") return (await p.generate(opts)).value;
+  return trackCall(p.name, "text", p.model(opts.effort ?? "high"), () => p.generate(opts));
 }
 
 const registry: Record<string, AIProvider> = { claude, openai, deepseek, gemini };
@@ -424,7 +397,8 @@ export async function generateJson<T>(
   throw new Error(`AI could not produce valid output. ${errors.join(" | ")}`);
 }
 
-export function aiStatus() {
+export async function aiStatus() {
+  const [paidToday, spent] = await Promise.all([paidCallsToday(), providerSpendThisMonth()]);
   return {
     claude: claude.available(),
     openai: openai.available(),
@@ -437,7 +411,10 @@ export function aiStatus() {
     deepseekModel: process.env.DEEPSEEK_MODEL || DEEPSEEK_DEFAULT_MODEL,
     deepseekPremiumModel: process.env.DEEPSEEK_PREMIUM_MODEL || "",
     geminiModel: geminiModels().join(", "),
-    paidCallsToday: paidCallsToday(),
+    paidCallsToday: paidToday,
     paidCallLimit: dailyPaidLimit(),
+    /** Real cost this month (KES) and budget per provider. */
+    spentKes: spent,
+    budgetsKes: cfg().ai.budgetsKes ?? {},
   };
 }
