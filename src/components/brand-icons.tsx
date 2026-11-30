@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /**
  * Small brand icons for the services the app talks to. Google, Gmail, LinkedIn, Claude and Gemini are
- * drawn as SVG marks. Brands without a mark here (OpenAI, the job boards) get a neutral monogram tile
+ * drawn as SVG marks. Brands without a mark here (OpenAI, DeepSeek, the job boards) get a neutral monogram tile
  * so nothing is misdrawn. Trademarks belong to their owners; they only identify the service.
  */
 type P = { size?: number; className?: string };
@@ -88,6 +88,7 @@ const BRANDS: Record<string, (s: number) => ReactNode> = {
   gemini: (s) => <GeminiIcon size={s} />,
   claude: (s) => <ClaudeIcon size={s} />,
   openai: (s) => <Monogram label="O" size={s} bg="#0e1014" />,
+  deepseek: (s) => <Monogram label="D" size={s} bg="#4d6bfe" />,
   brightermonday: (s) => <Monogram label="B" size={s} bg="#1d4ed8" />,
   myjobmag: (s) => <Monogram label="M" size={s} bg="#0f766e" />,
   fuzu: (s) => <Monogram label="F" size={s} bg="#7c3aed" />,

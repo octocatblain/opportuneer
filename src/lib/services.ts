@@ -32,7 +32,7 @@ function scoped<A extends [string, ...unknown[]], R>(fn: (...a: A) => Promise<R>
 }
 
 function requireAI() {
-  if (providerChain()[0].name === "mock") throw new Error("No AI key configured: add GEMINI_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY to .env and restart the app.");
+  if (providerChain()[0].name === "mock") throw new Error("No AI key configured: add GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY or DEEPSEEK_API_KEY to .env and restart the app.");
 }
 
 const slug = (s: string) =>
@@ -118,7 +118,7 @@ async function researchCompanyByIdRunImpl(userId: string, id: string, extraText 
   }
   if (!text.trim()) throw new Error("Add a website or some notes about the company first.");
   const { data, mock } = await researchCompany(c.name, text);
-  if (mock) throw new Error("No AI key configured: add GEMINI_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY to .env.");
+  if (mock) throw new Error("No AI key configured: add GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY or DEEPSEEK_API_KEY to .env.");
   await db.company.update({
     where: { id },
     data: {
@@ -283,7 +283,7 @@ async function importJobRunImpl(userId: string, input: { text?: string; url?: st
   if (!raw && input.url) raw = await fetchPageText(input.url);
   if (!raw) throw new Error("Paste the job text or a URL.");
   const { data, mock } = await extractJob(raw);
-  if (mock) throw new Error("No AI key configured: add GEMINI_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY to .env.");
+  if (mock) throw new Error("No AI key configured: add GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY or DEEPSEEK_API_KEY to .env.");
   const { opp } = await saveJob(
     userId,
     {

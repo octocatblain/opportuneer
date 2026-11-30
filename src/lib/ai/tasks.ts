@@ -42,7 +42,7 @@ JSON keys: title, companyName, companyWebsite, location, remote, employment, sal
 
 // ---------- Company profile (live web search) ----------
 
-/** A short, factual paragraph about a company, from a Google-grounded search. Never invents: says so when the company can't be identified. */
+/** A short, factual paragraph about a company, from a live web search by the first AI provider that can do one. Never invents: says so when the company can't be identified. */
 export async function researchCompanyProfile(input: { name: string; website?: string | null; location?: string | null; industry?: string | null; jobTitle?: string | null }) {
   const hints = [input.website && `website: ${input.website}`, input.location && `location: ${input.location}`, input.industry && `industry: ${input.industry}`, input.jobTitle && `currently hiring for: ${input.jobTitle}`].filter(Boolean).join("; ");
   const r = await generateGroundedText({

@@ -31,7 +31,7 @@ export default function Privacy() {
 
       <h2 className={h2}>AI providers</h2>
       <p>
-        To write drafts and research, the text you work on (a job post, company notes, parts of your CV) is sent to an AI provider: Anthropic (Claude), OpenAI, or Google (Gemini), whichever is configured. Their own terms apply to that processing. If the
+        To write drafts and research, the text you work on (a job post, company notes, parts of your CV) is sent to an AI provider: Anthropic (Claude), OpenAI, DeepSeek, or Google (Gemini), whichever is configured. Their own terms apply to that processing. DeepSeek processes and stores data on servers in the People&apos;s Republic of China. If the
         Gemini free tier is in use, Google may use prompts to improve its products; we say so because it matters for CV details. We use no ad or third-party tracking tools.
       </p>
 

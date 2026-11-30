@@ -35,16 +35,22 @@ export default async function AdminConfig({ searchParams }: { searchParams: Prom
             <li className="flex items-center gap-2">
               <Brand name="OpenAI" />: {ai.openai ? `ready (${ai.openaiModel})` : "no OPENAI_API_KEY"}</li>
             <li className="flex items-center gap-2">
+              <Brand name="DeepSeek" />:{" "}
+              {ai.deepseek
+                ? `ready (${ai.deepseekModel}${ai.deepseekPremiumModel ? `; ${ai.deepseekPremiumModel} for CVs, letters and pitches` : ""})`
+                : "no DEEPSEEK_API_KEY"}
+            </li>
+            <li className="flex items-center gap-2">
               <Brand name="Gemini" />: {ai.gemini ? `ready (${ai.geminiModel})` : "no GEMINI_API_KEY"}</li>
             <li>
-              Paid calls today (Claude + OpenAI): <b>{ai.paidCallsToday}</b> of {ai.paidCallLimit}
+              Paid calls today (Claude + OpenAI + DeepSeek): <b>{ai.paidCallsToday}</b> of {ai.paidCallLimit}
             </li>
             <li>
               Order tried: <b>{ai.order.join(", then ")}</b>
               {ai.order[0] === "mock" && <span className="text-warn-ink"> (add a key to .env to get real drafts)</span>}
             </li>
           </ul>
-          <p className="mt-2 text-xs text-muted">Order and models are stored in the database (section “ai” below). API keys stay in .env.</p>
+          <p className="mt-2 text-xs text-muted">Every provider with a key in .env is used: AI_PROVIDERS sets the order, and a keyed provider it leaves out is tried after the listed ones. API keys stay in .env.</p>
           {ai.gemini && (
             <p className="mt-2 text-xs text-warn-ink">
               Gemini&apos;s free tier may let Google use prompts (including your CV details) to improve its products. Keep it last in AI_PROVIDERS once you

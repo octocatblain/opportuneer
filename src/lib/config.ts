@@ -81,7 +81,7 @@ export function defaultConfig(): AppConfig {
     serviceLines,
     searchTerms,
     ai: {
-      providers: process.env.AI_PROVIDERS || "claude,openai,gemini",
+      providers: process.env.AI_PROVIDERS || "claude,openai,deepseek,gemini",
       claudeModel: process.env.ANTHROPIC_MODEL || "claude-opus-5-5",
       openaiModel: process.env.OPENAI_MODEL || "gpt-5",
       geminiModel: process.env.GEMINI_MODEL || "gemini-flash-latest",

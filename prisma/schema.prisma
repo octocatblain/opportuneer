@@ -56,7 +56,7 @@ model Company {
   contactRole     String?
   notes           String?
   research        String? // AI-written research summary
-  about           String? // short factual company profile researched from the web (Gemini + Google Search)
+  about           String? // short factual company profile researched from the web (the AI provider's web search)
   aboutSources    Json? // [{ title, url }] the profile was grounded in
   aboutAt         DateTime?
   score           Int? // 0-100 company fit

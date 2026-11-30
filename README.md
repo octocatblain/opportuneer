@@ -21,11 +21,12 @@ Blain's strategic job search and Red Star Standard client pipeline. It runs loca
 ## Setup
 
 1. Fill in `.env` (copy it from `.env.example`): your database password, at least one AI key, and the Google client ID and secret.
-   - AI keys: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and/or `GEMINI_API_KEY`. A free Gemini key is at https://aistudio.google.com/apikey.
-   - `AI_PROVIDERS` sets the order they are tried in.
-   - Claude and OpenAI keys are paid (prepaid credit): get them at https://console.anthropic.com (Settings → API Keys) and https://platform.openai.com (API keys), and set a monthly spend limit in each console.
+   - AI keys: any of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` and `GEMINI_API_KEY`. A free Gemini key is at https://aistudio.google.com/apikey.
+   - Every provider with a key is used. `AI_PROVIDERS` sets the order they are tried in; a keyed provider left out of the list is tried after the listed ones. Remove a key to turn its provider off.
+   - DeepSeek: `DEEPSEEK_MODEL` defaults to `deepseek-flash`; set `DEEPSEEK_PREMIUM_MODEL` (e.g. `deepseek-v4-pro`) for CVs, cover letters, pitches and proposals. DeepSeek processes data on servers in China.
+   - Claude, OpenAI and DeepSeek keys are paid (prepaid credit): get them at https://console.anthropic.com (Settings → API Keys), https://platform.openai.com (API keys) and https://platform.deepseek.com (API keys), and set a monthly spend limit in each console.
    - `ANTHROPIC_MODEL` defaults to Claude Sonnet. Set `ANTHROPIC_PREMIUM_MODEL` (e.g. `claude-opus-5-5`) to use a stronger model only for CVs, cover letters, pitches and proposals.
-   - `AI_DAILY_PAID_CALL_LIMIT` (default 60) caps Claude + OpenAI calls per day across the app and the daily scan; Settings shows today's count.
+   - `AI_DAILY_PAID_CALL_LIMIT` (default 60) caps Claude + OpenAI + DeepSeek calls per day across the app and the daily scan; Settings shows today's count.
    - Gemini's free tier may let Google use your prompts, including CV details, to improve its products. Keep it last in `AI_PROVIDERS` once you have a paid key.
 2. Port 3000 is also used by DossierIQ's dev server. Stop it before starting Opportuneer; otherwise `npm run dev` fails with "port in use".
 3. Run `npm install`, then `npm run db:setup`, then `npm run dev`. Open http://localhost:3000.
