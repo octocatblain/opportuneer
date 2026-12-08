@@ -7,6 +7,9 @@ import { btn, btnGhost, Flash, input, Card, Chip, Empty, OppRow, PAGE_SIZE, Page
 import { requireSuper } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getProfile, missingSteps, type JobPrefs, type PitchPrefs } from "@/lib/kyc";
+import { grantCreditsAction, saveCreditOverridesAction } from "@/app/credit-actions";
+import { ACTION_LABEL, actionLabel, ALL_ACTIONS, LOT_LABEL, parseOverrides, usageSummary } from "@/lib/credits";
+import { cfg } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin: user content" };
@@ -18,7 +21,7 @@ export default async function AdminUser({ params, searchParams }: { params: Prom
   await requireSuper();
   const { id } = await params;
   const sp = await searchParams;
-  const user = await db.user.findUnique({ where: { id }, select: { id: true, email: true, name: true, role: true, trackAccess: true, createdAt: true, lastLoginAt: true, passwordHash: true, googleId: true } });
+  const user = await db.user.findUnique({ where: { id }, select: { id: true, email: true, name: true, role: true, trackAccess: true, createdAt: true, lastLoginAt: true, passwordHash: true, googleId: true, creditOverrides: true } });
   if (!user) notFound();
   const kyc = await getProfile(id);
   const todo = missingSteps(user.trackAccess, kyc);
@@ -30,6 +33,14 @@ export default async function AdminUser({ params, searchParams }: { params: Prom
   const page = Math.min(pageParam(sp.page), Math.max(1, Math.ceil(total / PAGE_SIZE)));
   const hrefFor = (n: number) => `/admin/users/${id}?tab=${tab}${n > 1 ? `&page=${n}` : ""}`;
 
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const [usage, recentLedger, realMonth] = await Promise.all([
+    usageSummary(id),
+    db.creditLedger.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 8 }),
+    db.aiCall.aggregate({ where: { userId: id, createdAt: { gte: monthStart } }, _sum: { costKes: true }, _count: true }),
+  ]);
+  const ov = parseOverrides(user.creditOverrides);
+  const glob = cfg().credits;
   const opps =
     tab === "opportunities"
       ? await db.opportunity.findMany({ where: { userId: id }, orderBy: [{ updatedAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { company: { select: { name: true } } } })
@@ -105,6 +116,89 @@ export default async function AdminUser({ params, searchParams }: { params: Prom
               </form>
             )}
           </div>
+        </div>
+      </Card>
+      <Card title="Credits and limits">
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="space-y-3 text-sm">
+            <p>
+              {user.role === "SUPERUSER" ? (
+                <b>Owner: never limited.</b>
+              ) : (
+                <>
+                  Balance <b>{usage.balance}</b> credits · {usage.month.credits} used this month · real AI cost KSh {Number(realMonth._sum.costKes ?? 0).toFixed(2)} ({realMonth._count} calls)
+                </>
+              )}
+            </p>
+            {usage.lots.length > 0 && (
+              <ul className="space-y-1 text-xs">
+                {usage.lots.map((l) => (
+                  <li key={l.id} className="flex justify-between gap-2">
+                    <span>
+                      {LOT_LABEL[l.source] ?? l.source}
+                      {l.note ? ` · ${l.note}` : ""}
+                    </span>
+                    <span className="tabular-nums">
+                      {l.remaining}/{l.credits}
+                      {l.expiresAt ? ` · to ${l.expiresAt.toLocaleDateString("en-GB")}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ul className="divide-y divide-rule text-xs">
+              {recentLedger.map((r) => (
+                <li key={r.id} className="flex justify-between gap-2 py-1">
+                  <span className="min-w-0 truncate">
+                    {r.createdAt.toLocaleDateString("en-GB")} {actionLabel(r.action)}
+                    {r.note ? ` · ${r.note}` : ""}
+                  </span>
+                  <span className="tabular-nums">{r.credits > 0 ? `+${r.credits}` : r.credits}</span>
+                </li>
+              ))}
+            </ul>
+            <Link href={`/admin/credits?q=${user.id}#ledger`} className="link text-xs">
+              Full ledger for this account
+            </Link>
+          </div>
+          {user.role !== "SUPERUSER" && (
+            <form action={saveCreditOverridesAction} className="space-y-2 text-sm">
+              <input type="hidden" name="userId" value={user.id} />
+              <p className="text-xs text-muted">Custom limits and prices for this account. Blank uses the app-wide value (shown); 0 means unlimited for limits and free for costs.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["dailyLimit", "Actions a day", ov.dailyLimit, glob.dailyLimit],
+                    ["perMinute", "Actions a minute", ov.perMinute, glob.perMinute],
+                    ["capJob", "Job actions a month", ov.monthlyCaps?.JOB, glob.monthlyCaps.JOB],
+                    ["capPitch", "Pitch actions a month", ov.monthlyCaps?.PITCH, glob.monthlyCaps.PITCH],
+                    ...ALL_ACTIONS.map((a) => [`cost_${a}`, `${ACTION_LABEL[a]} (credits)`, ov.costs?.[a], glob.costs[a]] as const),
+                  ] as const
+                ).map(([name, label, value, fallback]) => (
+                  <label key={name} className="block text-xs text-ink-3">
+                    {label}
+                    <input name={name} type="number" min={0} step="1" defaultValue={value ?? ""} placeholder={String(fallback ?? "")} className={`${input} mt-1`} />
+                  </label>
+                ))}
+              </div>
+              <SubmitButton className={btnGhost} pending="Saving…">
+                Save limits
+              </SubmitButton>
+            </form>
+          )}
+          {user.role !== "SUPERUSER" && (
+            <form action={grantCreditsAction} className="space-y-2 text-sm">
+              <input type="hidden" name="userId" value={user.id} />
+              <input type="hidden" name="back" value={`/admin/users/${user.id}`} />
+              <p className="text-xs text-muted">Add credits, or remove them with a negative number.</p>
+              <input name="credits" type="number" step="1" required placeholder="Credits" className={input} aria-label="Credits" />
+              <input name="note" required maxLength={200} placeholder="Reason (shown in their history)" className={input} aria-label="Reason" />
+              <input name="expiresDays" type="number" min={1} max={3650} step="1" placeholder="Expires after N days (blank = never)" className={input} aria-label="Expires after days" />
+              <SubmitButton className={btn} pending="Saving…">
+                Apply
+              </SubmitButton>
+            </form>
+          )}
         </div>
       </Card>
       <Card title="Profile (KYC)">

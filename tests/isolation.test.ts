@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { db } from "../src/lib/db";
 import * as svc from "../src/lib/services";
-import { assertTestDb, cleanup, get, makeUser, makeWorkspace, startServer, stopServer, type TestUser, type Workspace } from "./helpers";
+import { assertTestDb, BASE, cleanup, get, makeUser, makeWorkspace, startServer, stopServer, type TestUser, type Workspace } from "./helpers";
 
 let a: TestUser, b: TestUser, wa: Workspace, wb: Workspace;
 const text = async (r: Response) => await r.text();
@@ -123,6 +123,27 @@ describe("new screens render", () => {
 
   it("signed-in pages carry the feedback button", async () => {
     assert.match(await text(await get("/client/duo", a)), /Feedback/);
+  });
+
+  it("the usage page shows the balance, limits, costs and history; the ledger CSV is admin-only", async () => {
+    const html = await text(await get("/client/duo/usage", a));
+    for (const s of ["Usage and credits", "Credits left", "What things cost", "History"]) assert.match(html, new RegExp(s));
+    assert.equal((await get("/api/admin/credits", a)).status, 403);
+    const boss = await makeUser("iso-csv", { role: "SUPERUSER" });
+    try {
+      const csv = await get("/api/admin/credits", boss);
+      assert.equal(csv.status, 200);
+      assert.match(await csv.text(), /^date,email,action/);
+      assert.match(await text(await get(`/admin/users/${a.id}`, boss)), /Credits and limits/);
+    } finally {
+      await cleanup([boss]);
+    }
+  });
+
+  it("the billing webhook refuses unsigned calls without a session", async () => {
+    const r = await fetch(`${BASE}/api/billing/webhook`, { method: "POST", body: "{}", headers: { "content-type": "application/json" } });
+    assert.equal(r.status, 401);
+    assert.match(await r.text(), /bad signature/);
   });
 
   it("admin sees the cohort invite buttons, the Google test-user list and the spend guard", async () => {

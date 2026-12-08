@@ -3,27 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSuper } from "@/lib/auth";
-import { grantCredits } from "@/lib/credits";
 import { db } from "@/lib/db";
 import { removeFeedbackFiles } from "@/lib/feedback-files";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const go = (path: string, key: "ok" | "error", msg: string): never => redirect(`${path}?${key}=${encodeURIComponent(msg)}`);
 
 // Sending feedback (with attachments) is handled by POST /api/feedback.
-
-/** Admin: add (or remove, with a negative number) credits on an account. */
-export async function grantCreditsAction(form: FormData) {
-  await requireSuper();
-  const n = Math.trunc(Number(text(form, "credits")));
-  const userId = text(form, "userId");
-  if (!userId || !n || Math.abs(n) > 100000) go("/admin/credits", "error", "Choose a user and a whole number of credits.");
-  const exists = await db.user.findUnique({ where: { id: userId }, select: { id: true } });
-  if (!exists) go("/admin/credits", "error", "Unknown user.");
-  await grantCredits(userId, n, "grant");
-  revalidatePath("/admin/credits");
-  go("/admin/credits", "ok", `${n > 0 ? "Added" : "Removed"} ${Math.abs(n)} credits.`);
-}
+// Credit grants, bulk grants and per-account limits are in credit-actions.ts.
 
 /** Where an admin feedback action returns to: the same filtered list (same-site /admin/feedback path only). */
 const backToList = (form: FormData): never => {

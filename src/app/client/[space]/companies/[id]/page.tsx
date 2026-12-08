@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { researchCompanyAction, startPitchAction, updateCompanyAction } from "@/app/actions";
 import { SubmitButton } from "@/components/submit-button";
-import { Breakdown, btn, btnGhost, Card, Flash, input, OppRow, ReadOnlyNotice, ScorePill, TrackBadge } from "@/components/ui";
+import { Breakdown, btn, btnGhost, Card, CostTag, Flash, input, OppRow, ReadOnlyNotice, ScorePill, TrackBadge } from "@/components/ui";
+import { actionCosts } from "@/lib/credits";
 import { canView, getUser, requireSpace } from "@/lib/auth";
 import { clientBase, isSpace, spaceAllowsTrack } from "@/lib/spaces";
 import { loadUserConfig } from "@/lib/config";
@@ -23,6 +24,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
   const { space, id } = await params;
   if (!isSpace(space)) notFound();
   const viewer = await requireSpace(space);
+  const costs = await actionCosts(viewer.id);
   const base = clientBase(space);
   const { industries, company: agency } = await loadUserConfig(viewer.id);
   const sp = await searchParams;
@@ -69,6 +71,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
               <textarea name="extra" rows={3} placeholder="Optional: paste extra material (LinkedIn company page text, news article, annual report extract)…" className={input} />
               <SubmitButton className={btnGhost} pending="Reading their website and researching…" blocking={{ title: "Researching this company…", detail: "Reading their website and writing the brief. This can take a minute." }}>
                 {c.research ? "Re-run research" : "Research this company"}
+                <CostTag n={costs.research} />
               </SubmitButton>
               <p className="text-xs text-muted">Reads their home, about and contact pages, plus your notes, then fills in the signals below.</p>
             </form>

@@ -45,7 +45,7 @@ type Item = { href: string; label: string; icon: string; exact?: boolean; badge?
  * account card), a top bar with search, and the page content. Admin and client areas share the frame
  * but show their own links.
  */
-export function AppShell({ children, admin = false, ownSpace = "duo", name, email, locked = false, feedbackNew = 0 }: { children: ReactNode; admin?: boolean; ownSpace?: Space; name: string; email: string; locked?: boolean; feedbackNew?: number }) {
+export function AppShell({ children, admin = false, ownSpace = "duo", name, email, locked = false, feedbackNew = 0, importCost = 0 }: { children: ReactNode; admin?: boolean; ownSpace?: Space; name: string; email: string; locked?: boolean; feedbackNew?: number; importCost?: number }) {
   const path = usePathname();
   // Highlight the clicked item at once; the page itself follows when the server responds.
   const [pending, setPending] = useState<string | null>(null);
@@ -87,6 +87,7 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
     ...(showJobs ? [{ href: `${base}/jobs`, label: "Jobs", icon: "jobs" }] : []),
     ...(showPitches ? [{ href: `${base}/companies`, label: "Companies", icon: "companies" }] : []),
     { href: `${base}/profile`, label: "Profile", icon: "profile" },
+    { href: `${base}/usage`, label: "Usage", icon: "credits" },
     { href: `${base}/settings`, label: "Settings", icon: "settings" },
   ];
   const adminItems: Item[] = [
@@ -228,7 +229,7 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
         <main data-app-shell className="w-full flex-1 px-4 pb-10 pt-6 lg:px-8">
           {children}
         </main>
-        {showJobs && !locked && !adminMode && <AddJobSheet open={addOpen} onClose={closeAdd} error={addError} />}
+        {showJobs && !locked && !adminMode && <AddJobSheet open={addOpen} onClose={closeAdd} error={addError} cost={importCost} />}
       </div>
     </div>
   );

@@ -13,7 +13,8 @@ import {
 import { SourceLabel } from "@/components/brand-icons";
 import { StageSelect } from "@/components/stage-select";
 import { SubmitButton } from "@/components/submit-button";
-import { Breakdown, btn, btnGhost, btnSignal, Card, Flash, input, ReadOnlyNotice, ScoreHeadline, ScorePill, TrackBadge } from "@/components/ui";
+import { Breakdown, btn, btnGhost, btnSignal, Card, CostTag, Flash, input, ReadOnlyNotice, ScoreHeadline, ScorePill, TrackBadge } from "@/components/ui";
+import { actionCosts } from "@/lib/credits";
 import { canView, getUser, requireSpace } from "@/lib/auth";
 import { clientBase, isSpace, spaceAllowsTrack } from "@/lib/spaces";
 import { db } from "@/lib/db";
@@ -52,6 +53,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
   const { space, id } = await params;
   if (!isSpace(space)) notFound();
   const viewer = await requireSpace(space);
+  const costs = await actionCosts(viewer.id);
   const base = clientBase(space);
   const sp = await searchParams;
   const o = await db.opportunity.findUnique({
@@ -155,6 +157,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 <SubmitButton className={o.documents.length ? btnGhost : btnSignal} pending={isJob ? "Tailoring CV, letter and email… (1–3 min)" : "Writing pitch and proposal… (1–2 min)"} blocking={isJob ? { title: "Tailoring your CV, cover letter and email…", detail: "This usually takes 1 to 3 minutes. The app is locked until the drafts are ready." } : { title: "Writing your pitch and proposal…", detail: "This usually takes 1 to 2 minutes. The app is locked until the drafts are ready." }}>
                   <MetaIcon d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
                   {o.documents.length ? "Regenerate drafts" : isJob ? "Generate CV, cover letter & email" : "Generate pitch & proposal"}
+                  <CostTag n={isJob ? costs.application : costs.pitch} />
                 </SubmitButton>
               </form>
               {o.stage === "SENT" && (
@@ -163,6 +166,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                   <input type="hidden" name="what" value="followup" />
                   <SubmitButton className={btnGhost} pending="Writing follow-up…" blocking={{ title: "Writing your follow-up…" }}>
                     Draft a follow-up
+                    <CostTag n={costs.followup} />
                   </SubmitButton>
                 </form>
               )}

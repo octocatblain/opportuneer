@@ -7,7 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { btnSignal, input } from "@/components/ui";
 
 /** "Add a job" form in a right-hand sidebar instead of its own page. Submitting scores the job and opens it. */
-export function AddJobSheet({ open, onClose, error }: { open: boolean; onClose: () => void; error?: string | null }) {
+export function AddJobSheet({ open, onClose, error, cost = 0 }: { open: boolean; onClose: () => void; error?: string | null; cost?: number }) {
   return (
     <SideSheet open={open} onClose={onClose} title="Add a job" widthClass="max-w-xl">
       <div className="space-y-4 text-sm">
@@ -38,6 +38,7 @@ export function AddJobSheet({ open, onClose, error }: { open: boolean; onClose: 
           </label>
           <SubmitButton className={btnSignal} pending="Reading the job…" blocking={{ title: "Reading and scoring the job…", detail: "The AI is pulling out the title, company, pay and location." }}>
             Add and score
+            {cost > 0 && <span className="font-normal opacity-80"> · {cost} credit{cost === 1 ? "" : "s"}</span>}
           </SubmitButton>
         </form>
       </div>

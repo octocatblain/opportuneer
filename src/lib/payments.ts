@@ -57,7 +57,8 @@ export async function confirmPayment(reference: string): Promise<ApplyResult> {
   return applyVerified(tx);
 }
 
-async function applyVerified(t: VerifiedTransaction): Promise<ApplyResult> {
+/** Apply a transaction already verified with Paystack (exported for tests). */
+export async function applyVerified(t: VerifiedTransaction): Promise<ApplyResult> {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"payment:" + t.reference}))`;
     const p = await tx.payment.findUnique({ where: { reference: t.reference } });

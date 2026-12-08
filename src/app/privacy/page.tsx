@@ -25,7 +25,10 @@ export default function Privacy() {
         </li>
         <li>
           <b>Usage:</b> credits used and counts of actions (scans, drafts, stage changes), plus the feedback you send. Product events carry an internal id, not your name or email. We never use CV text, drafts, email content or Gmail content for analytics, and we
-          report a group only when at least 5 people are in it.
+          report a group only when at least 5 people are in it. For each AI request we also log which provider and model answered, how many tokens it used and what it cost, so we can bill fairly and control costs; that log holds no text.
+        </li>
+        <li>
+          <b>Payments:</b> card and M-Pesa payments are handled by Paystack, under its own terms. We keep the amount, the date, the method (card or M-Pesa), the receipt number and Paystack&apos;s reference, and, for cards you allow to be reused, Paystack&apos;s authorization code. We never see or store card numbers.
         </li>
       </ul>
 

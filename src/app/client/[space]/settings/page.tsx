@@ -115,7 +115,10 @@ export default async function Settings({ params, searchParams }: { params: Promi
           </Card>
   <Card title="Plan and usage">
             <p className="text-sm">
-              {credits === null ? "Owner account: no credit limits." : <>Credits left: <b>{credits}</b>. Tracks: <b>{me.user.trackAccess.toLowerCase()}</b>.</>}
+              {credits === null ? "Owner account: no credit limits." : <>Credits left: <b>{credits}</b>. Tracks: <b>{me.user.trackAccess.toLowerCase()}</b>.</>}{" "}
+              <Link href={`${clientBase(space)}/usage`} className="link">
+                See usage, history and top-ups
+              </Link>
             </p>
           </Card>
         </div>

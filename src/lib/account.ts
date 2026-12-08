@@ -11,7 +11,7 @@ export async function exportAccount(userId: string) {
     where: { id: userId },
     select: { id: true, email: true, name: true, role: true, trackAccess: true, cohort: true, freeUntil: true, foundingUntil: true, createdAt: true, lastLoginAt: true, googleId: true },
   });
-  const [companies, opportunities, credits, feedback, sessions, waitlist, kyc, subscription, payments] = await Promise.all([
+  const [companies, opportunities, credits, feedback, sessions, waitlist, kyc, subscription, payments, creditLots, aiUsage] = await Promise.all([
     db.company.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
     db.opportunity.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, include: { documents: true, activities: true } }),
     db.creditLedger.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
@@ -21,9 +21,11 @@ export async function exportAccount(userId: string) {
     db.userProfile.findUnique({ where: { userId }, select: { basics: true, jobPrefs: true, pitchPrefs: true, resumeName: true, resumeText: true, resumeUpdatedAt: true } }),
     db.subscription.findUnique({ where: { userId }, select: { plan: true, status: true, currentPeriodEnd: true, graceUntil: true, cancelledAt: true, createdAt: true } }),
     db.payment.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { reference: true, kind: true, plan: true, credits: true, amountKes: true, stage: true, method: true, status: true, receiptNo: true, paidAt: true, refundedAt: true, refundReason: true, createdAt: true } }),
+    db.creditLot.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { source: true, credits: true, remaining: true, expiresAt: true, note: true, createdAt: true } }),
+    db.aiCall.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { provider: true, model: true, kind: true, inputTokens: true, outputTokens: true, searches: true, ok: true, createdAt: true } }),
   ]);
   const { googleId, ...rest } = user;
-  return { exportedAt: new Date().toISOString(), account: { ...rest, googleLinked: !!googleId }, profile: kyc, waitlist, companies, opportunities, credits, subscription, payments, feedback, sessions };
+  return { exportedAt: new Date().toISOString(), account: { ...rest, googleLinked: !!googleId }, profile: kyc, waitlist, companies, opportunities, credits, creditLots, aiUsage, subscription, payments, feedback, sessions };
 }
 
 /**

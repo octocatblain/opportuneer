@@ -291,3 +291,14 @@ export function ReadOnlyNotice({ owner }: { owner: string }) {
     </div>
   );
 }
+
+/** " · 5 credits" after an AI button's label; nothing when the action is free for this account. */
+export function CostTag({ n }: { n: number }) {
+  if (!n) return null;
+  return (
+    <span className="font-normal opacity-80">
+      {" "}
+      · {n} credit{n === 1 ? "" : "s"}
+    </span>
+  );
+}

@@ -26,7 +26,16 @@ Blain's strategic job search and Red Star Standard client pipeline. It runs loca
    - DeepSeek: `DEEPSEEK_MODEL` defaults to `deepseek-flash`; set `DEEPSEEK_PREMIUM_MODEL` (e.g. `deepseek-v4-pro`) for CVs, cover letters, pitches and proposals. DeepSeek processes data on servers in China.
    - Claude, OpenAI and DeepSeek keys are paid (prepaid credit): get them at https://console.anthropic.com (Settings → API Keys), https://platform.openai.com (API keys) and https://platform.deepseek.com (API keys), and set a monthly spend limit in each console.
    - `ANTHROPIC_MODEL` defaults to Claude Sonnet. Set `ANTHROPIC_PREMIUM_MODEL` (e.g. `claude-opus-5-5`) to use a stronger model only for CVs, cover letters, pitches and proposals.
-   - `AI_DAILY_PAID_CALL_LIMIT` (default 60) caps Claude + OpenAI + DeepSeek calls per day across the app and the daily scan; Settings shows today's count.
+   - `AI_DAILY_PAID_CALL_LIMIT` (default 60) caps Claude + OpenAI + DeepSeek calls per day across the app and the daily scan; App configuration shows today's count.
+   - Every AI call is logged with its tokens and real cost (model prices are in App configuration, section "ai", along with an optional monthly budget per provider).
+
+## Credits and payments
+
+- Each AI action costs credits (App configuration, section "credits"). Users see their balance, history, limits and a 30-day chart on the **Usage** page, and the cost on each AI button.
+- Credits come in lots: the plan allowance (expires when the billing period ends), top-ups and welcome credits (never expire), and admin grants (optional expiry). The allowance is spent first. A failed action is refunded into the lots it came from.
+- Paying: set `PAYSTACK_SECRET_KEY` and point the Paystack webhook at `/api/billing/webhook`. Users then pay for their plan or buy a top-up (card or M-Pesa) from the Usage page; every payment is checked with Paystack before credits are added.
+- Emails: users get one when their balance drops below `lowBalanceAt` and when they reach a monthly cap; the owner (or `ADMIN_ALERT_EMAIL`) gets one when spend reaches the alert or pause level, or a provider reaches its budget.
+- Admin → Credits: real vs estimated cost per action, cost by provider and model, heaviest accounts, single and bulk grants with a reason and optional expiry, and the full ledger with filters and CSV export. Admin → an account: custom limits and prices for that account.
    - Gemini's free tier may let Google use your prompts, including CV details, to improve its products. Keep it last in `AI_PROVIDERS` once you have a paid key.
 2. Port 3000 is also used by DossierIQ's dev server. Stop it before starting Opportuneer; otherwise `npm run dev` fails with "port in use".
 3. Run `npm install`, then `npm run db:setup`, then `npm run dev`. Open http://localhost:3000.
