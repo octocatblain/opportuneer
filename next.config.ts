@@ -26,7 +26,7 @@ const nextConfig: NextConfig = {
   },
   // The automated tests build into their own folder so they never disturb a running dev server.
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  serverExternalPackages: ["puppeteer-core", "@prisma/client"],
+  serverExternalPackages: ["puppeteer-core", "@prisma/client", "unpdf"],
   experimental: {
     serverActions: { bodySizeLimit: "5mb" },
     // Feedback attachments (screen recordings) go through /api/feedback, which the middleware sees first: let it pass up to 60 MB intact.

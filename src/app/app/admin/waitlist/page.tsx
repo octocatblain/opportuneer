@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Waitlist" };
 
 const PER_PAGE = 25;
-type SP = { ok?: string; error?: string; q?: string; group?: string; status?: string; track?: string; page?: string };
+type SP = { ok?: string; error?: string; q?: string; group?: string; status?: string; page?: string };
 
 const tone = (c: string | null) => (c === "A" ? "mint" : c === "B" ? "cream" : "light");
 const STATUS_TONE = { WAITING: "light", INVITED: "sky", ACTIVE: "mint", DECLINED: "amber" } as const;
@@ -40,7 +40,7 @@ function Stat({ label, value, sub, pct }: { label: string; value: React.ReactNod
 export default async function AdminWaitlist({ searchParams }: { searchParams: Promise<SP> }) {
   await requireSuper();
   const sp = await searchParams;
-  const filters = { q: sp.q, group: sp.group, status: sp.status, track: sp.track };
+  const filters = { q: sp.q, group: sp.group, status: sp.status };
   const where = waitlistWhere(filters);
   const page = pageParam(sp.page);
 
@@ -62,7 +62,7 @@ export default async function AdminWaitlist({ searchParams }: { searchParams: Pr
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(filters)) if (v) query.set(k, v);
   const qs = query.toString();
-  const hrefFor = (p: number) => `/admin/waitlist?${new URLSearchParams({ ...Object.fromEntries(query), ...(p > 1 ? { page: String(p) } : {}) })}`;
+  const hrefFor = (p: number) => `/app/admin/waitlist?${new URLSearchParams({ ...Object.fromEntries(query), ...(p > 1 ? { page: String(p) } : {}) })}`;
   const returnTo = `?${new URLSearchParams({ ...Object.fromEntries(query), ...(page > 1 ? { page: String(page) } : {}) })}`;
   const filtered = Boolean(qs);
   const topSources = sources.filter((s) => s.source);
@@ -78,7 +78,7 @@ export default async function AdminWaitlist({ searchParams }: { searchParams: Pr
             <a href={`/api/admin/waitlist${qs ? `?${qs}` : ""}`} className={btn}>
               {filtered ? "Export filtered CSV" : "Export CSV"}
             </a>
-            <Link href="/admin" className="link text-sm font-medium">
+            <Link href="/app/admin" className="link text-sm font-medium">
               Back to admin
             </Link>
           </>
@@ -136,7 +136,7 @@ export default async function AdminWaitlist({ searchParams }: { searchParams: Pr
         <Card title="Top sources">
           <div className="flex flex-wrap gap-2">
             {topSources.map((s) => (
-              <Link key={s.source} href={`/admin/waitlist?q=${encodeURIComponent(s.source!)}`} className="rounded-md bg-paper px-3 py-1.5 text-sm text-ink-3 hover:bg-paper-2">
+              <Link key={s.source} href={`/app/admin/waitlist?q=${encodeURIComponent(s.source!)}`} className="rounded-md bg-paper px-3 py-1.5 text-sm text-ink-3 hover:bg-paper-2">
                 {s.source} <span className="font-semibold tabular-nums text-ink">{s._count}</span>
               </Link>
             ))}
@@ -160,17 +160,11 @@ export default async function AdminWaitlist({ searchParams }: { searchParams: Pr
             <option value="ACTIVE">Active</option>
             <option value="DECLINED">Declined</option>
           </select>
-          <select name="track" defaultValue={sp.track ?? ""} className={input} aria-label="Interest">
-            <option value="">Any interest</option>
-            <option value="SEEKER">Seeker</option>
-            <option value="PITCH">Pitch</option>
-            <option value="BOTH">Both</option>
-          </select>
           <button type="submit" className={btn}>
             Filter
           </button>
           {filtered && (
-            <Link href="/admin/waitlist" className={btnGhost}>
+            <Link href="/app/admin/waitlist" className={btnGhost}>
               Clear
             </Link>
           )}
@@ -204,7 +198,7 @@ export default async function AdminWaitlist({ searchParams }: { searchParams: Pr
                       </td>
                       <td className="py-3 pr-3 text-xs text-muted">
                         <div>
-                          {e.trackInterest.toLowerCase()} · {e.roleType?.replace(/_/g, " ") ?? "no role"}
+                          {e.roleType?.replace(/_/g, " ") ?? "no role"}
                         </div>
                         <div>
                           {e.country ?? "no country"}

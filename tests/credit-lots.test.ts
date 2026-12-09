@@ -6,7 +6,7 @@ import { chargeCredits, creditBalance, creditLots, grantCredits, refundCredits, 
 import { bulkGrant } from "../src/lib/credits-admin";
 import { addMonth, applyVerified } from "../src/lib/payments";
 import { callCostUsd, modelPrice, trackCall } from "../src/lib/ai/usage";
-import { PLANS, TOPUP } from "../src/lib/plans";
+import { PLAN, TOPUP } from "../src/lib/plans";
 import { resetRateLimits } from "../src/lib/rate-limit";
 import { db } from "../src/lib/db";
 import { assertTestDb, cleanup, makeUser, type TestUser } from "./helpers";
@@ -39,8 +39,8 @@ describe("credit lots", () => {
   it("spends the allowance (expiring) before a top-up (never expires)", async () => {
     const u = await user();
     await grantCredits(u.id, 10, "purchase", undefined, { source: "topup" });
-    await grantCredits(u.id, 6, "allowance", undefined, { source: "allowance", expiresAt: new Date(Date.now() + 10 * DAY) });
-    await chargeCredits(u.id, "pitch"); // 6 credits by default
+    await grantCredits(u.id, 5, "allowance", undefined, { source: "allowance", expiresAt: new Date(Date.now() + 10 * DAY) });
+    await chargeCredits(u.id, "application"); // 5 credits by default
     const lots = await creditLots(u.id);
     assert.deepEqual(lots.map((l) => [l.source, l.remaining]), [["topup", 10]]);
   });
@@ -130,17 +130,16 @@ describe("payments", () => {
     assert.equal((await db.payment.findUniqueOrThrow({ where: { reference } })).status, "FAILED");
   });
 
-  it("a plan payment activates the subscription, sets track access and adds the allowance until the period ends", async () => {
-    const u = await user({ trackAccess: "JOB" });
+  it("a plan payment activates the subscription and adds the allowance until the period ends", async () => {
+    const u = await user();
     const reference = `test_plan_${Date.now()}`;
-    await db.payment.create({ data: { userId: u.id, reference, kind: "SUBSCRIPTION", plan: "BOTH", credits: PLANS.BOTH.credits, amountKes: PLANS.BOTH.standardKes } });
-    await applyVerified(verified(reference, PLANS.BOTH.standardKes));
+    await db.payment.create({ data: { userId: u.id, reference, kind: "SUBSCRIPTION", credits: PLAN.credits, amountKes: PLAN.standardKes } });
+    await applyVerified(verified(reference, PLAN.standardKes));
     const sub = await db.subscription.findUniqueOrThrow({ where: { userId: u.id } });
     assert.equal(sub.status, "ACTIVE");
     assert.ok(sub.currentPeriodEnd.getTime() > Date.now() + 27 * DAY);
-    assert.equal((await db.user.findUniqueOrThrow({ where: { id: u.id } })).trackAccess, "BOTH");
     const allowance = (await creditLots(u.id)).find((l) => l.source === "allowance");
-    assert.equal(allowance?.remaining, PLANS.BOTH.credits);
+    assert.equal(allowance?.remaining, PLAN.credits);
     assert.equal(allowance?.expiresAt?.getTime(), sub.currentPeriodEnd.getTime());
   });
 

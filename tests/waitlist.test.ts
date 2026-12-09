@@ -8,7 +8,7 @@ import { sha256 } from "../src/lib/auth-crypto";
 import { assertTestDb } from "./helpers";
 
 const email = "optin-test@example.com";
-const input = { email, name: "Opt In", trackInterest: "SEEKER" as const, roleType: null, occupation: null, industry: null, country: "Kenya", source: null, consentMarketing: false };
+const input = { email, name: "Opt In", roleType: null, occupation: null, country: "Kenya", source: null, consentMarketing: false };
 
 before(() => assertTestDb());
 beforeEach(async () => {
@@ -60,7 +60,7 @@ describe("waitlist double opt-in", () => {
     assert.equal(await db.waitlistEntry.count({ where: { email } }), 0);
   });
   it("does not create a pending record for an address that is already on the list", async () => {
-    await db.waitlistEntry.create({ data: { email, trackInterest: "SEEKER", consentAt: new Date(), phase: "PUBLIC" } });
+    await db.waitlistEntry.create({ data: { email, consentAt: new Date(), phase: "PUBLIC" } });
     await requestWaitlistConfirmation(input, "http://localhost");
     assert.equal(await db.waitlistPending.count({ where: { email } }), 0);
   });

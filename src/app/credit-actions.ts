@@ -13,7 +13,7 @@ const go = (path: string, key: "ok" | "error", msg: string): never => redirect(`
 /** Where to return: the credits page, or the account page the form was on. */
 const backFrom = (f: FormData) => {
   const b = text(f, "back");
-  return /^\/admin\/(credits|users\/[\w-]+)$/.test(b) ? b : "/admin/credits";
+  return /^\/admin\/(credits|users\/[\w-]+)$/.test(b) ? b : "/app/admin/credits";
 };
 /** Optional expiry in days from now (blank = never). */
 const expiryFrom = (f: FormData): Date | null | "bad" => {
@@ -55,20 +55,20 @@ export async function bulkGrantAction(form: FormData) {
   const n = Math.trunc(Number(text(form, "credits")));
   const note = text(form, "note").slice(0, 200);
   const expiresAt = expiryFrom(form);
-  if (!(audience in AUDIENCE_LABEL)) go("/admin/credits", "error", "Choose who gets the credits.");
-  if (!n || n < 1 || n > 10000) go("/admin/credits", "error", "Bulk grants add between 1 and 10,000 credits per account.");
-  if (!note) go("/admin/credits", "error", "Add a reason: it shows in each account's history.");
-  if (expiresAt === "bad") go("/admin/credits", "error", "Expiry must be between 1 and 3650 days, or blank for never.");
+  if (!(audience in AUDIENCE_LABEL)) go("/app/admin/credits", "error", "Choose who gets the credits.");
+  if (!n || n < 1 || n > 10000) go("/app/admin/credits", "error", "Bulk grants add between 1 and 10,000 credits per account.");
+  if (!note) go("/app/admin/credits", "error", "Add a reason: it shows in each account's history.");
+  if (expiresAt === "bad") go("/app/admin/credits", "error", "Expiry must be between 1 and 3650 days, or blank for never.");
   const count = await bulkGrant(audience, n, note, admin.id, expiresAt as Date | null);
-  revalidatePath("/admin/credits");
-  go("/admin/credits", "ok", `Added ${n} credits to ${count} account${count === 1 ? "" : "s"} (${AUDIENCE_LABEL[audience].toLowerCase()}).`);
+  revalidatePath("/app/admin/credits");
+  go("/app/admin/credits", "ok", `Added ${n} credits to ${count} account${count === 1 ? "" : "s"} (${AUDIENCE_LABEL[audience].toLowerCase()}).`);
 }
 
 /** Admin: per-account limits and prices. Blank fields use the app-wide value. */
 export async function saveCreditOverridesAction(form: FormData) {
   await requireSuper();
   const userId = text(form, "userId");
-  const back = `/admin/users/${userId}`;
+  const back = `/app/admin/users/${userId}`;
   const n = (k: string) => {
     const v = text(form, k);
     if (!v) return undefined;

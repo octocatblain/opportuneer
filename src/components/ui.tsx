@@ -165,9 +165,15 @@ export function Empty({ children }: { children: React.ReactNode }) {
 export function OppRow({
   o,
   base,
+  href,
+  showTrack = true,
 }: {
-  /** URL prefix of the client space the row is shown in, e.g. /client/duo. */
+  /** URL prefix of the workspace the row is shown in: /me or /app. */
   base: string;
+  /** Link target, when the row should not open the workspace's own opportunity page (e.g. the admin's read-only view). */
+  href?: string;
+  /** Show the Apply / Pitch badge (only meaningful in My Workspace, which has both tracks). */
+  showTrack?: boolean;
   o: {
     id: string;
     title: string;
@@ -185,7 +191,7 @@ export function OppRow({
   const location = o.remote ? `Remote${o.location ? ` (${o.location})` : ""}` : (o.location ?? "");
   return (
     <Link
-      href={`${base}/opportunities/${o.id}`}
+      href={href ?? `${base}/opportunities/${o.id}`}
       className="group -mx-3 grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-3 py-2 transition-colors hover:bg-paper active:bg-paper-2 md:grid-cols-[2.5rem_minmax(0,1fr)_11rem_9rem_auto]"
     >
       <ScorePill score={o.fitScore} />
@@ -202,7 +208,7 @@ export function OppRow({
       <span className="hidden text-sm text-muted md:block">
         <SourceLabel source={o.source} />
       </span>
-      <TrackBadge track={o.track} />
+      {showTrack && <TrackBadge track={o.track} />}
     </Link>
   );
 }

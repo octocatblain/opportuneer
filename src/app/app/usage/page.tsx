@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { checkoutAction } from "@/app/billing-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { btn, btnSignal, Card, Chip, Empty, Flash, PageHeader, PAGE_SIZE, pageParam, Pagination } from "@/components/ui";
 import { DailyBars } from "@/components/usage-charts";
-import { requireSpace } from "@/lib/auth";
+import { requireMember } from "@/lib/auth";
 import { billingState } from "@/lib/billing";
-import { ACTION_LABEL, actionCosts, actionLabel, ALL_ACTIONS, dailyCreditsUsed, LOT_LABEL, usageSummary } from "@/lib/credits";
+import { ACTION_LABEL, actionCosts, actionLabel, dailyCreditsUsed, LOT_LABEL, MEMBER_ACTIONS, usageSummary } from "@/lib/credits";
 import { db } from "@/lib/db";
 import { paystackConfigured } from "@/lib/paystack";
-import { kes, PLANS, priceLine, TOPUP } from "@/lib/plans";
-import { clientBase, isSpace } from "@/lib/spaces";
+import { kes, PLAN, priceLine, TOPUP } from "@/lib/plans";
+import { APP } from "@/lib/workspaces";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Usage and credits" };
@@ -29,10 +28,8 @@ function Stat({ label, value, sub }: { label: string; value: React.ReactNode; su
 }
 
 /** The account's credits: balance by lot, limits, plan and top-ups, a 30-day chart and the full history. */
-export default async function Usage({ params, searchParams }: { params: Promise<{ space: string }>; searchParams: Promise<{ ok?: string; error?: string; page?: string }> }) {
-  const { space } = await params;
-  if (!isSpace(space)) notFound();
-  const user = await requireSpace(space);
+export default async function Usage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; page?: string }> }) {
+  const user = await requireMember();
   const sp = await searchParams;
   const [u, costs, billing, daily, total, payments] = await Promise.all([
     usageSummary(user.id),
@@ -44,11 +41,11 @@ export default async function Usage({ params, searchParams }: { params: Promise<
   ]);
   const page = Math.min(pageParam(sp.page), Math.max(1, Math.ceil(total / PAGE_SIZE)));
   const rows = await db.creditLedger.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE });
-  const base = `${clientBase(space)}/usage`;
+  const base = `${APP}/usage`;
   const payOn = paystackConfigured();
   const low = !u.owner && !u.free && u.balance < 20;
   const cap = (n: number) => (n > 0 ? n : "∞");
-  const plan = PLANS[billing.plan];
+  const plan = PLAN;
 
   return (
     <div className="space-y-6">
@@ -59,7 +56,7 @@ export default async function Usage({ params, searchParams }: { params: Promise<
         <Stat label="Credits left" value={u.owner ? "Unlimited" : u.balance} sub={u.owner ? "Owner account" : u.free && u.freeUntil ? `Free until ${date(u.freeUntil)}: actions cost nothing` : low ? "Running low" : undefined} />
         <Stat label="Used this month" value={u.month.credits} sub="credits, after refunds" />
         <Stat label="AI actions today" value={`${u.today} / ${cap(u.rules.dailyLimit)}`} sub="resets at midnight" />
-        <Stat label="This month's limits" value={`${u.month.JOB} / ${cap(u.rules.monthlyCaps.JOB)} · ${u.month.PITCH} / ${cap(u.rules.monthlyCaps.PITCH)}`} sub="job actions · pitch actions" />
+        <Stat label="This month's limit" value={`${u.month.JOB} / ${cap(u.rules.monthlyCaps.JOB)}`} sub="job search actions" />
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
@@ -128,13 +125,13 @@ export default async function Usage({ params, searchParams }: { params: Promise<
                     : billing.access === "grace" && billing.subscription?.graceUntil
                       ? `Your renewal is overdue. AI actions keep working until ${date(billing.subscription.graceUntil)}.`
                       : billing.access === "free"
-                        ? priceLine(billing.price, billing.plan)
-                        : `${priceLine(billing.price, billing.plan)}, with ${plan.credits} credits each month.`}
+                        ? priceLine(billing.price)
+                        : `${priceLine(billing.price)}, with ${plan.credits} credits each month.`}
                 </p>
                 {billing.access !== "free" && (
                   <form action={checkoutAction}>
                     <input type="hidden" name="kind" value="plan" />
-                    <input type="hidden" name="plan" value={billing.plan} />
+                    <input type="hidden" name="plan" value="JOB" />
                     <SubmitButton className={btnSignal} pending="Opening checkout…" disabled={!payOn}>
                       {billing.access === "active" ? "Renew for another month" : "Pay for the plan"} ({kes(billing.price.amountKes)})
                     </SubmitButton>
@@ -156,7 +153,7 @@ export default async function Usage({ params, searchParams }: { params: Promise<
 
           <Card title="What things cost">
             <ul className="space-y-1 text-sm">
-              {ALL_ACTIONS.map((a) => (
+              {MEMBER_ACTIONS.map((a) => (
                 <li key={a} className="flex justify-between gap-3">
                   <span>{ACTION_LABEL[a]}</span>
                   <span className="tabular-nums">{costs[a] === 0 ? "free" : `${costs[a]} credits`}</span>
@@ -171,7 +168,7 @@ export default async function Usage({ params, searchParams }: { params: Promise<
                 {payments.map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-3">
                     <span className="min-w-0">
-                      <span className="font-medium">{p.kind === "TOPUP" ? "Top-up" : `${p.plan ? PLANS[p.plan].name : ""} plan`}</span>
+                      <span className="font-medium">{p.kind === "TOPUP" ? "Top-up" : `${PLAN.name} plan`}</span>
                       <span className="block text-xs text-muted">
                         {p.receiptNo} · {date(p.paidAt ?? p.createdAt)}
                         {p.status === "REFUNDED" ? " · refunded" : ""}

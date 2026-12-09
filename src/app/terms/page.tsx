@@ -51,7 +51,7 @@ export default function Terms() {
 
       <h2 className={h2}>Availability and liability</h2>
       <p>
-        The service is provided as is, without a promise that it will always be available or error free. To the extent the law allows, Red Star Standard is not liable for indirect or consequential loss, or for outcomes of applications, pitches or decisions you make using
+        The service is provided as is, without a promise that it will always be available or error free. To the extent the law allows, Red Star Standard is not liable for indirect or consequential loss, or for outcomes of applications or decisions you make using
         the service. Nothing here limits rights you have under Kenyan consumer-protection law.
       </p>
 

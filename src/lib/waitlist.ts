@@ -10,9 +10,9 @@ export const COHORT_B_SIZE = 20;
 export const PILOT_SIZE = COHORT_A_SIZE + COHORT_B_SIZE;
 
 export const ROLE_TYPES: [string, string][] = [
-  ["job_seeker", "Job seeker"],
-  ["freelancer_agency", "Freelancer or agency owner"],
-  ["recruiter_coach", "Recruiter or career coach"],
+  ["job_seeker", "Looking for a job"],
+  ["career_changer", "Changing careers"],
+  ["student_graduate", "Student or recent graduate"],
   ["other", "Other"],
 ];
 export const ROLE_KEYS = ROLE_TYPES.map(([k]) => k);
@@ -33,10 +33,8 @@ export type JoinResult = { kind: "joined"; phase: "PILOT" | "PUBLIC"; cohort: "A
 export type JoinInput = {
   email: string;
   name: string | null;
-  trackInterest: "SEEKER" | "PITCH" | "BOTH";
   roleType: string | null;
   occupation: string | null;
-  industry: string | null;
   country: string | null;
   source: string | null;
   consentMarketing: boolean;
@@ -81,7 +79,7 @@ export async function waitlistCounts() {
 
 export type Entry = WaitlistEntry;
 
-export type WaitlistFilters = { q?: string; group?: string; status?: string; track?: string };
+export type WaitlistFilters = { q?: string; group?: string; status?: string };
 
 /** Build the Prisma filter shared by the admin list and the CSV export. group: A | B | PUBLIC. */
 export function waitlistWhere(f: WaitlistFilters): Prisma.WaitlistEntryWhereInput {
@@ -97,7 +95,6 @@ export function waitlistWhere(f: WaitlistFilters): Prisma.WaitlistEntryWhereInpu
   if (f.group === "A" || f.group === "B") Object.assign(where, { phase: "PILOT", cohort: f.group });
   else if (f.group === "PUBLIC") where.phase = "PUBLIC";
   if (f.status === "WAITING" || f.status === "INVITED" || f.status === "ACTIVE" || f.status === "DECLINED") where.status = f.status;
-  if (f.track === "SEEKER" || f.track === "PITCH" || f.track === "BOTH") where.trackInterest = f.track;
   return where;
 }
 

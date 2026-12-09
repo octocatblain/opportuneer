@@ -2,17 +2,16 @@
  * Buying a plan or a top-up, and what a successful payment does:
  *  - Top-up: a lot of TOPUP.credits that never expires.
  *  - Plan: the subscription runs one more month (from today, or from the end of the current paid period when renewing
- *    early), the account gets that plan's track access, and the plan's monthly allowance arrives as a lot that expires
+ *    early), and the plan's monthly allowance arrives as a lot that expires
  *    when the period ends (allowances don't roll over).
  * A payment is applied once, whichever arrives first: the payer's return from checkout or Paystack's webhook.
  */
 import { randomBytes } from "node:crypto";
-import type { TrackAccess } from "@prisma/client";
 import { db } from "@/lib/db";
 import { grantCredits } from "@/lib/credits";
 import { logEvent } from "@/lib/analytics";
 import { initializeTransaction, verifyTransaction, type VerifiedTransaction } from "@/lib/paystack";
-import { PLANS, priceFor, TOPUP } from "@/lib/plans";
+import { PLAN, priceFor, TOPUP } from "@/lib/plans";
 
 /** One month later on the same day of the month (clamped to the month's last day). */
 export function addMonth(d: Date) {
@@ -25,7 +24,7 @@ export function addMonth(d: Date) {
 }
 
 /** Create a pending payment and return Paystack's checkout page for it. */
-export async function startCheckout(userId: string, what: { kind: "TOPUP" } | { kind: "SUBSCRIPTION"; plan: TrackAccess }, callbackUrl: string) {
+export async function startCheckout(userId: string, what: { kind: "TOPUP" } | { kind: "SUBSCRIPTION" }, callbackUrl: string) {
   const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, role: true, freeUntil: true, foundingUntil: true } });
   if (user.role === "SUPERUSER") throw new Error("The owner account doesn't pay.");
   let amountKes: number;
@@ -35,15 +34,15 @@ export async function startCheckout(userId: string, what: { kind: "TOPUP" } | { 
     amountKes = TOPUP.priceKes;
     credits = TOPUP.credits;
   } else {
-    const price = priceFor(user, what.plan);
+    const price = priceFor(user);
     if (price.stage === "free" || price.amountKes <= 0) throw new Error("You're in your free period: there's nothing to pay yet.");
     amountKes = price.amountKes;
-    credits = PLANS[what.plan].credits;
+    credits = PLAN.credits;
     stage = price.stage;
   }
   const reference = `opp_${Date.now().toString(36)}_${randomBytes(6).toString("hex")}`;
-  await db.payment.create({ data: { userId, reference, kind: what.kind, plan: what.kind === "SUBSCRIPTION" ? what.plan : null, credits, amountKes, stage } });
-  return initializeTransaction({ email: user.email, amountKes, reference, callbackUrl, metadata: { userId, kind: what.kind, plan: what.kind === "SUBSCRIPTION" ? what.plan : null } });
+  await db.payment.create({ data: { userId, reference, kind: what.kind, credits, amountKes, stage } });
+  return initializeTransaction({ email: user.email, amountKes, reference, callbackUrl, metadata: { userId, kind: what.kind } });
 }
 
 export type ApplyResult = { ok: true; kind: "TOPUP" | "SUBSCRIPTION"; credits: number; already?: boolean } | { ok: false; reason: string };
@@ -86,23 +85,21 @@ export async function applyVerified(t: VerifiedTransaction): Promise<ApplyResult
     if (p.kind === "TOPUP") {
       await grantCredits(p.userId, p.credits, "purchase", tx, { source: "topup", paymentId: p.id, note: `Top-up, receipt OPP-${year}-${String(n).padStart(6, "0")}` });
     } else {
-      const plan = p.plan ?? "BOTH";
       const sub = await tx.subscription.findUnique({ where: { userId: p.userId } });
       const now = new Date();
       const from = sub && sub.currentPeriodEnd > now && (sub.status === "ACTIVE" || sub.status === "CANCELLED") ? sub.currentPeriodEnd : now;
       const end = addMonth(from);
       const card = t.authorization?.reusable && t.authorization.channel === "card" ? t.authorization.authorization_code : undefined;
-      const data = { plan, status: "ACTIVE" as const, currentPeriodEnd: end, graceUntil: null, cancelledAt: null, paystackCustomer: t.customer?.customer_code ?? sub?.paystackCustomer ?? null, authorizationCode: card ?? sub?.authorizationCode ?? null };
+      const data = { status: "ACTIVE" as const, currentPeriodEnd: end, graceUntil: null, cancelledAt: null, paystackCustomer: t.customer?.customer_code ?? sub?.paystackCustomer ?? null, authorizationCode: card ?? sub?.authorizationCode ?? null };
       await tx.subscription.upsert({ where: { userId: p.userId }, create: { userId: p.userId, ...data }, update: data });
-      await tx.user.update({ where: { id: p.userId }, data: { trackAccess: plan } });
       await grantCredits(p.userId, p.credits, "allowance", tx, {
         source: "allowance",
         expiresAt: end,
         paymentId: p.id,
-        note: `${PLANS[plan].name} plan to ${end.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`,
+        note: `${PLAN.name} plan to ${end.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`,
       });
     }
-    void logEvent(p.kind === "TOPUP" ? "topup_paid" : "plan_paid", p.userId, { amountKes: p.amountKes, plan: p.plan });
+    void logEvent(p.kind === "TOPUP" ? "topup_paid" : "plan_paid", p.userId, { amountKes: p.amountKes });
     return { ok: true as const, kind: p.kind, credits: p.credits };
   });
 }

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { cfg, loadConfig } from "@/lib/config";
 import { db } from "@/lib/db";
 import { normalizeEmail, registerMember, startSession } from "@/lib/auth";
-import { landingFor } from "@/lib/spaces";
+import { landingFor, resumePath } from "@/lib/workspaces";
 import { publicOrigin } from "@/lib/origin";
 import { ipFrom, rateLimited } from "@/lib/rate-limit";
 
@@ -60,5 +60,6 @@ export async function GET(req: NextRequest) {
   }
   await startSession(user.id, "google");
   const safe = next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
-  return NextResponse.redirect(new URL(landingFor(user, safe), origin));
+  // The owner lands on the workspace chooser, unless they asked for a page or have a recent one to resume.
+  return NextResponse.redirect(new URL(landingFor(user, "google", safe, resumePath(user, cfg().auth.resumeDays)), origin));
 }

@@ -5,8 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cfg, loadConfig, saveConfigSection } from "@/lib/config";
 import { db } from "@/lib/db";
-import { accessFromWaitlist } from "@/lib/tracks";
-import { landingFor } from "@/lib/spaces";
+import { landingFor, resumePath } from "@/lib/workspaces";
 import {
   clientInfo,
   currentBase,
@@ -37,7 +36,7 @@ const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") && !n.
 const fail = (page: string, next: string, msg: string): never =>
   redirect(`${page}?error=${encodeURIComponent(msg)}${next !== "/" ? `&next=${encodeURIComponent(next)}` : ""}`);
 
-/** One shared sign-in (/login) for clients and the administrator; landingFor sends each to their own area. */
+/** One shared sign-in (/login) for members and the administrator; landingFor sends each to their own workspace (resuming the last page when recent). */
 export async function loginAction(form: FormData) {
   await loadConfig();
   const page = "/login";
@@ -56,7 +55,7 @@ export async function loginAction(form: FormData) {
   // One message for every failure, so the form does not reveal which addresses have accounts or how they sign in.
   if (!user || !ok) fail(page, next, "Wrong email or password. If you signed up with Google, use Continue with Google.");
   await startSession(user!.id, "password");
-  redirect(landingFor(user!, next));
+  redirect(landingFor(user!, "password", next, resumePath(user!, cfg().auth.resumeDays)));
 }
 
 /** Create an account from an invitation link. The email always comes from the invite, never from the form. */
@@ -78,9 +77,9 @@ export async function registerAction(form: FormData) {
   if (existing) back("An account with this email already exists. Sign in instead.");
   const made = await registerMember({ token, name, passwordHash: await hashPassword(password) });
   if ("error" in made) back(made.error);
-  const user = (made as { user: { id: string; role: "USER"; trackAccess: "JOB" | "PITCH" | "BOTH" } }).user;
+  const user = (made as { user: { id: string; role: "USER"; email: string } }).user;
   await startSession(user.id, "password");
-  redirect(landingFor(user, "/"));
+  redirect(landingFor(user, "password", "/"));
 }
 
 export async function logoutAction(_form?: FormData) {
@@ -92,14 +91,14 @@ export async function logoutAction(_form?: FormData) {
 export async function revokeSessionAction(form: FormData) {
   const user = await requireUser();
   await db.session.deleteMany({ where: { id: text(form, "id"), userId: user.id } });
-  revalidatePath("/client", "layout");
+  revalidatePath("/", "layout");
 }
 
 export async function revokeOtherSessionsAction() {
   const cur = await currentSession();
   if (!cur) redirect("/login");
   await db.session.deleteMany({ where: { userId: cur.user.id, id: { not: cur.sessionId } } });
-  revalidatePath("/client", "layout");
+  revalidatePath("/", "layout");
 }
 
 export async function changePasswordAction(form: FormData) {
@@ -127,31 +126,30 @@ async function issueInviteLink(inviteId: string) {
   const inv = await db.invite.findUniqueOrThrow({ where: { id: inviteId }, select: { email: true } });
   const h = await headers();
   const origin = h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
-  (await cookies()).set(INVITE_COOKIE, JSON.stringify({ email: inv.email, url: `${origin}/register?invite=${token}` }), { httpOnly: true, sameSite: "lax", path: "/admin", maxAge: 300, secure: process.env.NODE_ENV === "production" });
+  (await cookies()).set(INVITE_COOKIE, JSON.stringify({ email: inv.email, url: `${origin}/register?invite=${token}` }), { httpOnly: true, sameSite: "lax", path: "/app/admin", maxAge: 300, secure: process.env.NODE_ENV === "production" });
 }
 
 /** Admin: invite an email. Creates the invite and one invitation link (shown once on /admin). Optionally tied to a waitlist entry so cohort and free/founding dates carry over. */
 export async function inviteUserAction(form: FormData) {
   const admin = await requireSuper();
   const email = normalizeEmail(text(form, "email"));
-  if (!validEmail(email)) redirect(`/admin?error=${encodeURIComponent("Enter a valid email address.")}`);
-  const access = text(form, "trackAccess");
-  if (await db.user.findUnique({ where: { email }, select: { id: true } })) redirect(`/admin?error=${encodeURIComponent("That email already has an account.")}`);
-  if (await db.invite.findFirst({ where: { email, status: "PENDING" }, select: { id: true } })) redirect(`/admin?error=${encodeURIComponent("That email already has a pending invite. Use its Get new link button.")}`);
-  const entry = await db.waitlistEntry.findUnique({ where: { email }, select: { id: true, trackInterest: true } });
-  const inv = await db.invite.create({ data: { email, trackAccess: access === "JOB" || access === "PITCH" || access === "BOTH" ? access : entry ? accessFromWaitlist(entry.trackInterest) : "BOTH", invitedById: admin.id, waitlistEntryId: entry?.id ?? null } });
+  if (!validEmail(email)) redirect(`/app/admin?error=${encodeURIComponent("Enter a valid email address.")}`);
+  if (await db.user.findUnique({ where: { email }, select: { id: true } })) redirect(`/app/admin?error=${encodeURIComponent("That email already has an account.")}`);
+  if (await db.invite.findFirst({ where: { email, status: "PENDING" }, select: { id: true } })) redirect(`/app/admin?error=${encodeURIComponent("That email already has a pending invite. Use its Get new link button.")}`);
+  const entry = await db.waitlistEntry.findUnique({ where: { email }, select: { id: true } });
+  const inv = await db.invite.create({ data: { email, invitedById: admin.id, waitlistEntryId: entry?.id ?? null } });
   if (entry) await db.waitlistEntry.update({ where: { id: entry.id }, data: { status: "INVITED", invitedAt: new Date() } });
   await issueInviteLink(inv.id);
-  redirect(`/admin?ok=${encodeURIComponent(`Invitation ready for ${email}. Copy the link below and send it to them.`)}`);
+  redirect(`/app/admin?ok=${encodeURIComponent(`Invitation ready for ${email}. Copy the link below and send it to them.`)}`);
 }
 
 /** Admin: replace a pending invite's link with a new one (the old link stops working). */
 export async function regenerateInviteAction(form: FormData) {
   await requireSuper();
   const inv = await db.invite.findFirst({ where: { id: text(form, "id"), status: "PENDING" } });
-  if (!inv) redirect(`/admin?error=${encodeURIComponent("That invitation is no longer pending.")}`);
+  if (!inv) redirect(`/app/admin?error=${encodeURIComponent("That invitation is no longer pending.")}`);
   await issueInviteLink(inv!.id);
-  redirect(`/admin?ok=${encodeURIComponent(`New link for ${inv!.email}. The previous link no longer works.`)}`);
+  redirect(`/app/admin?ok=${encodeURIComponent(`New link for ${inv!.email}. The previous link no longer works.`)}`);
 }
 
 /** Admin: withdraw a pending invite. */
@@ -162,5 +160,5 @@ export async function revokeInviteAction(form: FormData) {
     await db.invite.update({ where: { id: inv.id }, data: { status: "REVOKED", tokenHash: null, waitlistEntryId: null } });
     if (inv.waitlistEntryId) await db.waitlistEntry.update({ where: { id: inv.waitlistEntryId }, data: { status: "WAITING", invitedAt: null } }).catch(() => {});
   }
-  redirect(`/admin?ok=${encodeURIComponent("Invitation withdrawn.")}`);
+  redirect(`/app/admin?ok=${encodeURIComponent("Invitation withdrawn.")}`);
 }

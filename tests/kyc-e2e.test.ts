@@ -57,9 +57,9 @@ const fill = async (sel: string, value: string) => {
 
 describe("first login, in a real browser", { skip: !chrome }, () => {
   it("a brand-new account is sent to onboarding and completes every step", async () => {
-    await page.goto(`${BASE}/client/duo`, { waitUntil: "networkidle0", timeout: 120000 });
+    await page.goto(`${BASE}/app`, { waitUntil: "networkidle0", timeout: 120000 });
     assert.match(page.url(), /\/onboarding$/);
-    assert.match(await page.content(), /Step 1 of 4/);
+    assert.match(await page.content(), /Step 1 of 3/);
 
     // 1. About you (empty required field is rejected by the browser; a bad value by the server)
     await fill("#b-name", "Grace Hopper");
@@ -68,7 +68,7 @@ describe("first login, in a real browser", { skip: !chrome }, () => {
     await fill("#b-notice", "1 month");
     await submit("form:has(#b-name)");
     await shows("#resume-file");
-    assert.match(await page.content(), /Step 2 of 4/);
+    assert.match(await page.content(), /Step 2 of 3/);
 
     // 2. Resume (a wrong file type is refused with a readable message first)
     const bad = path.join(os.tmpdir(), `kyc-e2e-${Date.now()}.exe`);
@@ -80,7 +80,7 @@ describe("first login, in a real browser", { skip: !chrome }, () => {
     await ((await page.$("#resume-file")) as ElementHandle<HTMLInputElement>).uploadFile(resumeFile);
     await submit("form:has(#resume-file)");
     await shows("#j-local");
-    assert.match(await page.content(), /Step 3 of 4/);
+    assert.match(await page.content(), /Step 3 of 3/);
 
     // 3. Job targets
     await page.click('input[name="titleKeys"][value="platform"]');
@@ -89,53 +89,43 @@ describe("first login, in a real browser", { skip: !chrome }, () => {
     await fill("#j-local", "1800");
     await fill("#j-remote", "2600");
     await fill("#j-loc", "kenya, remote");
-    await submit("form:has(#j-local)");
-    await shows("#p-name");
-    assert.match(await page.content(), /Step 4 of 4/);
-
-    // 4. Agency and offer
-    await fill("#p-name", "Hopper Systems");
-    await fill("#p-site", "hopper.example");
-    await fill("#p-tag", "Legacy modernisation");
-    await fill("#p-pk", "Audit | 50000 | | 2 weeks | Codebase audit");
-    await fill("#p-floor", "50000");
-    await page.$eval("form:has(#p-name)", (f) => (f as HTMLFormElement).requestSubmit());
-    await page.waitForFunction(() => location.pathname.startsWith("/client/duo"), { timeout: 60000 });
-    assert.match(page.url(), /\/client\/duo/);
+    await page.$eval("form:has(#j-local)", (f) => (f as HTMLFormElement).requestSubmit());
+    await page.waitForFunction(() => location.pathname.startsWith("/app"), { timeout: 60000 });
+    assert.match(page.url(), /\/app/);
 
     const row = await db.userProfile.findUniqueOrThrow({ where: { userId: user.id } });
-    assert.ok(row.basicsDoneAt && row.jobDoneAt && row.pitchDoneAt);
+    assert.ok(row.basicsDoneAt && row.jobDoneAt);
+    assert.equal(row.pitchPrefs, null, "members are never asked for a pitch offer");
     assert.equal((row.basics as { fullName: string }).fullName, "Grace Hopper");
     assert.match(row.resumeText ?? "", /compiler toolchain/);
     assert.deepEqual((row.jobPrefs as { titleKeys: string[]; customTitles: string[] }).titleKeys, ["platform"]);
     assert.deepEqual((row.jobPrefs as { customTitles: string[] }).customTitles, ["Compiler Engineer"]);
     assert.equal((row.jobPrefs as { localMonthlyUsd: number }).localMonthlyUsd, 1800);
-    assert.equal((row.pitchPrefs as { agencyName: string }).agencyName, "Hopper Systems");
     assert.ok(fs.existsSync(path.join(resumeDir(user.id), "resume.txt")));
   });
 
   it("the workspace is open afterwards and onboarding no longer shows", async () => {
     await page.goto(`${BASE}/onboarding`, { waitUntil: "networkidle0", timeout: 60000 });
-    assert.match(page.url(), /\/client\/duo/);
+    assert.match(page.url(), /\/app$/);
   });
 
   it("the Profile page shows the saved values and edits apply", async () => {
-    await page.goto(`${BASE}/client/duo/profile`, { waitUntil: "networkidle0", timeout: 60000 });
+    await page.goto(`${BASE}/app/profile`, { waitUntil: "networkidle0", timeout: 60000 });
     assert.equal(await page.$eval("#j-local", (e) => (e as HTMLInputElement).value), "1800");
-    assert.equal(await page.$eval("#p-name", (e) => (e as HTMLInputElement).value), "Hopper Systems");
+    assert.equal(await page.$("#p-name"), null, "no pitch form for members");
     assert.equal(await page.$eval('input[name="titleKeys"][value="platform"]', (e) => (e as HTMLInputElement).checked), true);
     assert.match(await page.content(), /kyc-e2e-\d+\.txt/);
 
     await fill("#j-local", "2100");
     await submit("form:has(#j-local)");
-    assert.match(page.url(), /\/client\/duo\/profile/);
+    assert.match(page.url(), /\/app\/profile/);
     const saved = await db.userProfile.findUniqueOrThrow({ where: { userId: user.id } });
     assert.equal((saved.jobPrefs as { localMonthlyUsd: number }).localMonthlyUsd, 2100);
 
     // removing the resume sends the account back to onboarding (it is required for the job track)
     await page.evaluate(() => (Array.from(document.querySelectorAll("button")).find((x) => x.textContent === "Remove") as HTMLButtonElement).click());
     await page.waitForFunction(() => document.querySelector(".swal2-popup")?.textContent?.includes("Resume removed"), { timeout: 60000 });
-    await page.goto(`${BASE}/client/duo`, { waitUntil: "networkidle0", timeout: 60000 });
+    await page.goto(`${BASE}/app`, { waitUntil: "networkidle0", timeout: 60000 });
     assert.match(page.url(), /\/onboarding$/);
     assert.match(await page.content(), /Your resume/);
     assert.equal((await db.userProfile.findUniqueOrThrow({ where: { userId: user.id } })).resumeText, null);

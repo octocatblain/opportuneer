@@ -1,27 +1,27 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { BasicsForm, JobForm, PitchForm, ResumeForm } from "@/components/kyc-forms";
+import { BasicsForm, JobForm, ResumeForm } from "@/components/kyc-forms";
 import { Flash, PageHeader } from "@/components/ui";
 import { isSuper, requireUser } from "@/lib/auth";
 import { loadConfig } from "@/lib/config";
-import { formDefaults, getProfile, missingSteps, type Step } from "@/lib/kyc";
-import { homeFor } from "@/lib/spaces";
+import { ALL_STEPS, formDefaults, getProfile, missingSteps, type Step } from "@/lib/kyc";
+import { ADMIN, APP } from "@/lib/workspaces";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Set up your profile" };
 
-const TITLES: Record<Step, string> = { basics: "About you", resume: "Your resume", job: "Job search targets", pitch: "Your agency and offer" };
-const BLURB: Record<Step, string> = { basics: "Name, contact and links for your CV", resume: "The CV every application is built from", job: "Titles, industries, pay and places", pitch: "Your services, prices and ideal client" };
+const TITLES: Record<Step, string> = { basics: "About you", resume: "Your resume", job: "Job search targets" };
+const BLURB: Record<Step, string> = { basics: "Name, contact and links for your CV", resume: "The CV every application is built from", job: "Titles, industries, pay and places" };
 
 /** First-login KYC: asks for each missing piece, one step at a time, then sends the account to its workspace. */
 export default async function Onboarding({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const user = await requireUser();
   const sp = await searchParams;
   const row = await getProfile(user.id);
-  const todo = isSuper(user) ? [] : missingSteps(user.trackAccess, row);
-  if (!todo.length) redirect(`${homeFor(user)}${sp.ok ? `?ok=${encodeURIComponent(sp.ok)}` : ""}`);
+  const todo = isSuper(user) ? [] : missingSteps(row);
+  if (!todo.length) redirect(`${isSuper(user) ? ADMIN : APP}${sp.ok ? `?ok=${encodeURIComponent(sp.ok)}` : ""}`);
 
-  const all: Step[] = ["basics", ...(user.trackAccess !== "PITCH" ? (["resume", "job"] as Step[]) : []), ...(user.trackAccess !== "JOB" ? (["pitch"] as Step[]) : [])];
+  const all: Step[] = ALL_STEPS;
   const step = todo[0];
   const base = await loadConfig();
   const d = formDefaults(base, user, row);
@@ -55,7 +55,6 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
           {step === "basics" && <BasicsForm defaults={d.basics} returnTo={here} saveLabel="Save and continue" />}
           {step === "resume" && <ResumeForm resume={row?.resumeName ? { name: row.resumeName, updatedAt: row.resumeUpdatedAt, chars: row.resumeText?.length ?? 0 } : null} returnTo={here} required />}
           {step === "job" && <JobForm defaults={d.job} returnTo={here} />}
-          {step === "pitch" && <PitchForm defaults={d.pitch} returnTo={here} isOwner={false} />}
         </div>
       </div>
     </div>

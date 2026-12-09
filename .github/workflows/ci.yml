@@ -33,7 +33,6 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/opportuneer?schema=public
       NEXT_TELEMETRY_DISABLED: "1"
-      SKIP_STARTUP_SCAN: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

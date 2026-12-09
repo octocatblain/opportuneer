@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { industries } from "@/config/profile";
 import { normalizeEmail, requireSuper, throttled, validEmail } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ipFrom } from "@/lib/rate-limit";
@@ -34,8 +33,6 @@ export async function joinWaitlistAction(form: FormData) {
   const src = text(form, "src", 40).toLowerCase().replace(/[^a-z0-9_-]/g, "") || null;
   const keep: Record<string, string> = src ? { src } : {};
   if (!validEmail(email)) back({ error: "Enter a valid email address.", ...keep });
-  const track = text(form, "track");
-  if (track !== "SEEKER" && track !== "PITCH" && track !== "BOTH") back({ error: "Choose what you want to use Opportuneer for.", ...keep });
   if (form.get("consent") !== "on") back({ error: "Please tick the box to agree we can contact you about your place.", ...keep });
   if (!(await turnstileOk(text(form, "cf-turnstile-response", 2048), ip))) back({ error: "We could not verify that you are human. Reload the page and try again.", ...keep });
 
@@ -44,13 +41,8 @@ export async function joinWaitlistAction(form: FormData) {
     {
       email,
       name: text(form, "name") || null,
-      trackInterest: track as "SEEKER" | "PITCH" | "BOTH",
       roleType: pick(text(form, "roleType"), ROLE_KEYS),
       occupation: pick(text(form, "occupation"), OCCUPATION_KEYS),
-      industry: pick(
-        text(form, "industry"),
-        industries.map((i) => i.key),
-      ),
       country: text(form, "country", 60) || null,
       source: src,
       consentMarketing: form.get("marketing") === "on",
@@ -80,7 +72,7 @@ const adminBack = (msg: { ok?: string; error?: string }, form: FormData): never 
   p.delete("error");
   if (msg.ok) p.set("ok", msg.ok);
   if (msg.error) p.set("error", msg.error);
-  return redirect(`/admin/waitlist?${p}`);
+  return redirect(`/app/admin/waitlist?${p}`);
 };
 
 /** Admin: move a waiting person to cohort A, B or the public list (respects cohort sizes). */
@@ -89,7 +81,7 @@ export async function moveWaitlistEntryAction(form: FormData) {
   const target = text(form, "target");
   if (target !== "A" && target !== "B" && target !== "PUBLIC") return adminBack({ error: "Invalid target." }, form);
   const r = await moveWaitlistEntry(text(form, "id"), target);
-  revalidatePath("/admin/waitlist");
+  revalidatePath("/app/admin/waitlist");
   return adminBack(r.ok ? { ok: "Entry moved." } : { error: r.error }, form);
 }
 
@@ -101,7 +93,7 @@ export async function setWaitlistStatusAction(form: FormData) {
   // Only touch people who haven't been invited yet, so invite links and accounts stay consistent.
   const from = status === "DECLINED" ? "WAITING" : "DECLINED";
   await db.waitlistEntry.updateMany({ where: { id: text(form, "id"), status: from }, data: { status } });
-  revalidatePath("/admin/waitlist");
+  revalidatePath("/app/admin/waitlist");
   return adminBack({ ok: status === "DECLINED" ? "Marked declined." : "Back on the waitlist." }, form);
 }
 
@@ -109,6 +101,6 @@ export async function setWaitlistStatusAction(form: FormData) {
 export async function deleteWaitlistEntryAction(form: FormData) {
   await requireSuper();
   await db.waitlistEntry.deleteMany({ where: { id: text(form, "id") } });
-  revalidatePath("/admin/waitlist");
-  redirect(`/admin/waitlist?ok=${encodeURIComponent("Entry deleted.")}`);
+  revalidatePath("/app/admin/waitlist");
+  redirect(`/app/admin/waitlist?ok=${encodeURIComponent("Entry deleted.")}`);
 }

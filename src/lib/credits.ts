@@ -16,13 +16,15 @@ import { cfg, loadConfig, type AppConfig } from "@/lib/config";
 import { db, setSetting } from "@/lib/db";
 import { rateLimited } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/analytics";
-import { allowsTrack } from "@/lib/tracks";
 import { alertAdminsOnce, withAiContext } from "@/lib/ai/usage";
-import { clientBase, spaceForAccess } from "@/lib/spaces";
+import { APP } from "@/lib/workspaces";
 
-export type CreditAction = "application" | "import" | "pitch" | "research" | "followup";
-export const ACTION_TRACK: Partial<Record<CreditAction, Track>> = { application: "JOB", import: "JOB", pitch: "PITCH", research: "PITCH" };
-export const ALL_ACTIONS: CreditAction[] = ["application", "import", "pitch", "research", "followup"];
+/** pitch, research and deck are owner-only actions (My Workspace): recorded for cost tracking, never charged (the owner is exempt). */
+export type CreditAction = "application" | "import" | "pitch" | "research" | "deck" | "followup";
+export const ACTION_TRACK: Partial<Record<CreditAction, Track>> = { application: "JOB", import: "JOB", pitch: "PITCH", research: "PITCH", deck: "PITCH" };
+export const ALL_ACTIONS: CreditAction[] = ["application", "import", "pitch", "research", "deck", "followup"];
+/** The actions a Public Workspace member can run (and is charged for). */
+export const MEMBER_ACTIONS: CreditAction[] = ALL_ACTIONS.filter((a) => ACTION_TRACK[a] !== "PITCH");
 const GRANT_ACTIONS = ["grant", "signup_grant", "purchase", "allowance"];
 
 type Tx = Prisma.TransactionClient | typeof db;
@@ -35,6 +37,7 @@ export const ACTION_LABEL: Record<string, string> = {
   import: "Job import",
   pitch: "Pitch and proposal",
   research: "Company research",
+  deck: "Pitch deck",
   followup: "Follow-up email",
   grant: "Credits from the team",
   signup_grant: "Welcome credits",
@@ -230,23 +233,23 @@ async function noteSpendAlert(s: SpendStatus) {
 
 // ---------- Charging ----------
 
-/** Where a user sees their usage. */
-export function usagePath(u: { trackAccess: Prisma.UserGetPayload<object>["trackAccess"] }) {
-  return `${clientBase(spaceForAccess(u.trackAccess))}/usage`;
+/** Where a member sees their usage (Public Workspace). */
+export function usagePath() {
+  return `${APP}/usage`;
 }
 const appUrl = () => (process.env.APP_URL || process.env.SITE_URL || "").trim().replace(/\/+$/, "");
 
 /** Emails after a charge: the balance just dropped below the low-balance line, or a monthly cap was just reached. Never throws. */
-async function notifyAfterCharge(user: { email: string; trackAccess: Prisma.UserGetPayload<object>["trackAccess"] }, n: { before?: number; after?: number; capTrack?: Track; cap?: number }) {
+async function notifyAfterCharge(user: { email: string }, n: { before?: number; after?: number; capTrack?: Track; cap?: number }) {
   try {
     const { sendMail } = await import("@/lib/mail");
-    const link = `${appUrl()}${usagePath(user)}`;
+    const link = `${appUrl()}${usagePath()}`;
     const low = cfg().credits.lowBalanceAt;
     if (low > 0 && n.before !== undefined && n.after !== undefined && n.before >= low && n.after < low) {
       await sendMail(
         user.email,
         `You have ${n.after} Opportuneer credits left`,
-        `Your credit balance just dropped to ${n.after}. Each AI action (an application, a pitch, research) uses credits, and actions stop when they run out.\n\nSee your usage and buy a top-up here: ${link}\n\nOpportuneer`,
+        `Your credit balance just dropped to ${n.after}. Each AI action (an application, an import, a follow-up) uses credits, and actions stop when they run out.\n\nSee your usage and buy a top-up here: ${link}\n\nOpportuneer`,
       );
     }
     if (n.capTrack && n.cap && cfg().credits.capEmails) {
@@ -276,8 +279,9 @@ export async function actionCosts(userId: string): Promise<Record<CreditAction, 
 export async function chargeCredits(userId: string, action: CreditAction, track: Track | undefined = ACTION_TRACK[action], note?: string) {
   await loadConfig();
   const c = cfg().credits;
-  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, email: true, trackAccess: true, freeUntil: true, creditOverrides: true } });
-  if (track && !allowsTrack(user.trackAccess, track)) throw new Error(`Your account doesn't include the ${track === "JOB" ? "job search" : "pitching"} track.`);
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, email: true, freeUntil: true, creditOverrides: true } });
+  // Pitch actions belong to My Workspace: only the owner (who is never charged) may run them.
+  if (track === "PITCH" && user.role !== "SUPERUSER") throw new Error("Pitching is not part of this workspace.");
   const rules = rulesFor(user.creditOverrides);
   const exempt = user.role === "SUPERUSER" || !c.enabled;
   const free = Boolean(user.freeUntil && user.freeUntil.getTime() > Date.now());

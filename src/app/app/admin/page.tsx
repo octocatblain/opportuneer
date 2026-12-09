@@ -8,12 +8,14 @@ import { btn, Card, Chip, Flash, input, PageHeader } from "@/components/ui";
 import { requireSuper } from "@/lib/auth";
 import { spendStatus } from "@/lib/credits";
 import { db } from "@/lib/db";
-import { SPACE_LABEL, spaceForAccess } from "@/lib/spaces";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin" };
 
-/** Admin home (superuser only): the health of the whole app, the accounts, invitations, and a way into each user's content. */
+/**
+ * Public Workspace admin home (superuser only): the health of the public side, its accounts and invitations, and a way into
+ * each member's content. The owner's private work (My Workspace) is not counted here.
+ */
 export default async function Admin({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const me = await requireSuper();
   const sp = await searchParams;
@@ -28,11 +30,11 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   const chartFrom = new Date(dayStart.getTime() - 6 * 86400_000);
   const now = new Date();
   const [users, pending, counts, recentOpps, recentUsers, activeSessions, waitlist] = await Promise.all([
-    db.user.findMany({ orderBy: [{ role: "asc" }, { createdAt: "asc" }], include: { _count: { select: { companies: true, opportunities: true, sessions: true } } } }),
+    db.user.findMany({ orderBy: [{ role: "asc" }, { createdAt: "asc" }], include: { _count: { select: { companies: true, opportunities: true, sessions: true } }, kyc: { select: { jobDoneAt: true } }, subscription: { select: { status: true, currentPeriodEnd: true } } } }),
     db.invite.findMany({ where: { status: "PENDING" }, orderBy: { createdAt: "desc" } }),
-    db.opportunity.groupBy({ by: ["userId", "stage"], _count: true }),
-    db.opportunity.findMany({ where: { createdAt: { gte: chartFrom } }, select: { createdAt: true, track: true } }),
-    db.user.findMany({ where: { createdAt: { gte: chartFrom } }, select: { createdAt: true } }),
+    db.opportunity.groupBy({ by: ["userId", "stage"], where: { user: { role: "USER" } }, _count: true }),
+    db.opportunity.findMany({ where: { createdAt: { gte: chartFrom }, user: { role: "USER" } }, select: { createdAt: true, track: true } }),
+    db.user.findMany({ where: { createdAt: { gte: chartFrom }, role: "USER" }, select: { createdAt: true } }),
     db.session.count({ where: { expiresAt: { gt: now } } }),
     db.waitlistEntry.count({ where: { status: "WAITING" } }).catch(() => 0),
   ]);
@@ -48,12 +50,16 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       label: d.toLocaleDateString("en-GB", { weekday: "short" }),
       parts: [
         { name: "Jobs", color: "var(--color-leaf)", value: recentOpps.filter((o) => o.track === "JOB" && o.createdAt.toDateString() === key).length },
-        { name: "Pitches", color: "var(--color-amber)", value: recentOpps.filter((o) => o.track === "PITCH" && o.createdAt.toDateString() === key).length },
         { name: "New accounts", color: "var(--color-butter)", value: recentUsers.filter((u) => u.createdAt.toDateString() === key).length },
       ],
     };
   });
-  const bySpace = (["jobs", "pitches", "duo"] as const).map((s) => [s, clients.filter((u) => spaceForAccess(u.trackAccess) === s).length] as const);
+  const weekAgo = Date.now() - 7 * 86400_000;
+  const memberRows: [string, number, string][] = [
+    ["Finished onboarding", clients.filter((u) => u.kyc?.jobDoneAt).length, "var(--color-leaf)"],
+    ["Signed in this week", clients.filter((u) => u.lastLoginAt && u.lastLoginAt.getTime() > weekAgo).length, "var(--color-amber)"],
+    ["On a paid plan", clients.filter((u) => u.subscription && u.subscription.currentPeriodEnd > now && u.subscription.status !== "PAUSED").length, "var(--color-ink)"],
+  ];
 
   return (
     <div className="space-y-4">
@@ -63,7 +69,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         title="Overview"
         sub="Every client area is one click away from the role switcher. This page is for access, invitations and reading other accounts."
         actions={
-          <Link href="/admin/config" className={btn}>
+          <Link href="/app/admin/config" className={btn}>
             App configuration
           </Link>
         }
@@ -74,7 +80,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           <p className="text-sm">
             Estimated provider cost this month is KSh {Math.round(spend.spentKes).toLocaleString("en-KE")} (alert {spend.alertKes.toLocaleString("en-KE")}, pause {spend.pauseKes.toLocaleString("en-KE")}).{" "}
             {spend.state === "paused" ? "New AI actions are blocked for everyone except you." : "Free-trial usage is paused; paying users continue."}{" "}
-            <Link href="/admin/credits" className="underline">
+            <Link href="/app/admin/credits" className="underline">
               Open credits
             </Link>
           </p>
@@ -113,10 +119,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         </div>
 
         <div className="space-y-4 xl:col-span-4">
-          <Card title="Accounts by workspace">
+          <Card title={`Members (${clients.length})`}>
             <div className="space-y-4">
-              {bySpace.map(([s, n]) => (
-                <Meter key={s} label={SPACE_LABEL[s]} value={n} max={Math.max(1, clients.length)} right={n} color={s === "jobs" ? "var(--color-leaf)" : s === "pitches" ? "var(--color-amber)" : "var(--color-ink)"} />
+              {memberRows.map(([label, n, color]) => (
+                <Meter key={label} label={label} value={n} max={Math.max(1, clients.length)} right={n} color={color} />
               ))}
             </div>
           </Card>
@@ -140,15 +146,18 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                     </div>
                     <div className="flex flex-wrap gap-x-4 text-xs text-muted">
                       <span className="truncate">{u.email}</span>
-                      <span>{u._count.opportunities} opportunities</span>
-                      <span>{u._count.companies} companies</span>
-                      <span>{sentBy(u.id)} sent or further</span>
+                      {u.role === "USER" && (
+                        <>
+                          <span>{u._count.opportunities} jobs</span>
+                          <span>{sentBy(u.id)} sent or further</span>
+                        </>
+                      )}
                       <span>last sign-in {u.lastLoginAt ? u.lastLoginAt.toLocaleString("en-GB") : "never"}</span>
                     </div>
                   </div>
-                  <Chip tone={u.role === "SUPERUSER" ? "amber" : "mint"}>{u.role === "SUPERUSER" ? "Superuser" : SPACE_LABEL[spaceForAccess(u.trackAccess)].split(" ")[0]}</Chip>
-                  {u.id !== me.id && (
-                    <Link href={`/admin/users/${u.id}`} className="link text-sm font-medium">
+                  <Chip tone={u.role === "SUPERUSER" ? "amber" : "mint"}>{u.role === "SUPERUSER" ? "Administrator" : "Member"}</Chip>
+                  {u.role === "USER" && (
+                    <Link href={`/app/admin/users/${u.id}`} className="link text-sm font-medium">
                       View content
                     </Link>
                   )}
@@ -161,13 +170,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         <div className="xl:col-span-4">
           <Card title="Invite a user">
             <form action={inviteUserAction} className="space-y-3">
-              <p className="text-sm text-ink-3">Accounts can only be created from the one-time link made here. The workspace they land in follows the tracks you choose.</p>
+              <p className="text-sm text-ink-3">Accounts can only be created from the one-time link made here. Every new account is a Public Workspace member (job board and applications pipeline).</p>
               <input name="email" type="email" required placeholder="Email to invite" className={input} />
-              <select name="trackAccess" defaultValue="BOTH" className={input} aria-label="Tracks">
-                <option value="BOTH">Duo: both tracks</option>
-                <option value="JOB">Jobs: job search only</option>
-                <option value="PITCH">Pitches: pitching only</option>
-              </select>
               <SubmitButton className={`${btn} w-full`} pending="Saving…">
                 Create invitation link
               </SubmitButton>
@@ -180,7 +184,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                     <li key={i.id} className="text-sm">
                       <div className="truncate font-medium">{i.email}</div>
                       <div className="text-xs text-muted">
-                        {SPACE_LABEL[spaceForAccess(i.trackAccess)].split(" ")[0]} · {i.expiresAt ? (i.expiresAt.getTime() < Date.now() ? "link expired" : `link valid until ${i.expiresAt.toLocaleDateString("en-GB")}`) : "no link yet"}
+                        {i.expiresAt ? (i.expiresAt.getTime() < Date.now() ? "link expired" : `link valid until ${i.expiresAt.toLocaleDateString("en-GB")}`) : "no link yet"}
                       </div>
                       <div className="mt-1 flex gap-3">
                         <form action={regenerateInviteAction}>

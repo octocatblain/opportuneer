@@ -60,14 +60,15 @@ export type AppConfig = {
     budgetsKes: Record<string, number>;
   };
   gmail: { account: string };
-  auth: { allowedEmails: string[]; sessionDays: number; allowPassword: boolean; allowGoogle: boolean };
+  /** resumeDays: after sign-in, reopen the last workspace page if it was used within this many days (0 = always start at the workspace home / chooser). */
+  auth: { allowedEmails: string[]; sessionDays: number; allowPassword: boolean; allowGoogle: boolean; resumeDays: number };
   /** Usage limits for regular users (the superuser is never limited). Costs are in credits; costKes is our estimated provider cost per action. */
   credits: {
     enabled: boolean;
     signupGrant: number; // credits given when an invite is accepted
     costs: Record<string, number>;
     costKes: Record<string, number>;
-    monthlyCaps: { JOB: number; PITCH: number }; // max charged actions per calendar month, per track (0 = unlimited)
+    monthlyCaps: { JOB: number; PITCH: number }; // max charged actions per calendar month, per track (0 = unlimited). PITCH actions are owner-only and never capped in practice.
     dailyLimit: number; // max AI actions per user per day (0 = unlimited)
     perMinute: number; // max AI actions per user per minute, against double-clicks and scripts (0 = unlimited)
     /** Global monthly spend guard on estimated provider cost (KES). 0 disables a threshold. */
@@ -117,12 +118,12 @@ export function defaultConfig(): AppConfig {
     },
     gmail: { account: process.env.GMAIL_ACCOUNT || profile.email },
     // Who may sign in. The very first account ever created is always allowed and becomes the owner.
-    auth: { allowedEmails: [profile.email], sessionDays: 30, allowPassword: true, allowGoogle: true },
+    auth: { allowedEmails: [profile.email], sessionDays: 30, allowPassword: true, allowGoogle: true, resumeDays: 7 },
     credits: {
       enabled: true,
       signupGrant: 50,
-      costs: { application: 5, import: 1, pitch: 6, research: 2, followup: 1 },
-      costKes: { application: 25, import: 5, pitch: 30, research: 10, followup: 5 },
+      costs: { application: 5, import: 1, pitch: 6, research: 2, deck: 8, followup: 1 },
+      costKes: { application: 25, import: 5, pitch: 30, research: 10, deck: 40, followup: 5 },
       monthlyCaps: { JOB: 60, PITCH: 40 },
       dailyLimit: 30,
       perMinute: 8,

@@ -283,3 +283,71 @@ export function writeFollowUp(input: { kind: "job" | "pitch"; companyName: strin
     effort: "medium",
   });
 }
+
+// ---------- Red Star Standard pitch deck (owner only) ----------
+
+export const DeckDraft = z.object({
+  angle: z.string(),
+  slides: z
+    .array(
+      z.object({
+        layout: z.enum(["title", "bullets", "stat", "statement", "pricing", "cta"]),
+        title: z.string(),
+        subtitle: z.string().default(""),
+        bullets: z.array(z.string()).default([]),
+        notes: z.string().default(""),
+      }),
+    )
+    .min(4)
+    .max(16),
+});
+
+/**
+ * A slide deck for a prospect (or a general capabilities deck when there is no prospect), built from the company research,
+ * the earlier pitch and proposal (when there are any) and the agency's real packages and prices. Never invents results.
+ */
+export function writeDeck(input: {
+  title: string;
+  prospect: string | null;
+  research: string | null;
+  about: string | null;
+  industry: string | null;
+  audience: string | null;
+  brief: string | null;
+  previousPitch: string | null;
+  previousProposal: string | null;
+  includeFoundingOffer: boolean;
+}) {
+  const c = cfg().company;
+  const drivers = input.industry ? industryValueDrivers[input.industry] : undefined;
+  const cur = c.currency || "USD";
+  return generateJson(DeckDraft, {
+    system: `You build sales pitch decks for ${c.name} (${c.website}), ${c.tagline || "an agency"}, run by ${cfg().profile.name}${cfg().profile.location ? ` in ${cfg().profile.location}` : ""}. ${voice()}
+Decks are short, visual and specific: one idea per slide, at most 5 short points per slide, no paragraphs. The goal is a first paid phase or a scoping call, not a lecture.`,
+    prompt: `Build a deck titled "${input.title}"${input.prospect ? ` for ${input.prospect}` : " (a general capabilities deck: no single prospect)"}.
+Audience and goal: ${input.audience || "the decision maker; goal: agree a free 30-minute scoping call"}.
+${input.brief ? `Owner's brief (follow it): ${input.brief}\n` : ""}
+Use 8-12 slides in this order, adapting titles to the prospect:
+1. "title": deck title; subtitle = the promise in one line; bullets = short tags (prospect name, month and year).
+2. "statement": where they are today, from the research (subtitle = one strong sentence).
+3. "bullets": the problems or missed opportunities, framed in what their leaders care about (money, risk, time, reputation).
+4. "statement" or "bullets": our approach: the chosen angle, starting with a low-risk first phase.
+5. "bullets": what we deliver, phase by phase, with outcomes.
+6. "stat": 2-4 expected outcomes as "value | label". Only use numbers you can justify from the research or as clearly labelled estimates ("est."); never invent past client results.
+7. "bullets": why ${c.name} (how we work: ${c.terms.slice(0, 3).join("; ") || "weekly demos, client owns the work"}).
+8. "pricing": 1-4 packages as "name | price | what it includes", using the prices below exactly in ${cur}; custom work says "quoted after scoping".
+9. "bullets": timeline.
+10. "cta": the next step${input.includeFoundingOffer ? ` (mention the founding-client offer: ${c.foundingOffer.text})` : ""}; bullets = ${cfg().profile.name}, ${cfg().profile.phone}, ${c.website}.
+"notes" on each slide: 1-3 sentences of speaker notes. "angle": one sentence naming the angle you chose.
+
+${serviceMenu()}
+
+<industry_value_drivers>${drivers ?? "Infer from the research what matters most to leaders in this industry."}</industry_value_drivers>
+${input.about ? `<company_profile>${input.about}</company_profile>` : ""}
+${input.research ? `<research>${input.research}</research>` : "<research>None: keep claims about the prospect general and ask questions instead of asserting facts.</research>"}
+${input.previousPitch ? `<earlier_pitch_email>${input.previousPitch.slice(0, 4000)}</earlier_pitch_email>` : ""}
+${input.previousProposal ? `<earlier_proposal>${input.previousProposal.slice(0, 8000)}</earlier_proposal>` : ""}`,
+    maxTokens: 10000,
+    effort: "high",
+  });
+}

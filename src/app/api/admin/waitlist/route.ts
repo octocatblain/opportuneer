@@ -18,13 +18,13 @@ export async function GET(req: Request) {
   if (!user || !isSuper(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const sp = new URL(req.url).searchParams;
   const rows = await db.waitlistEntry.findMany({
-    where: waitlistWhere({ q: sp.get("q") ?? undefined, group: sp.get("group") ?? undefined, status: sp.get("status") ?? undefined, track: sp.get("track") ?? undefined }),
+    where: waitlistWhere({ q: sp.get("q") ?? undefined, group: sp.get("group") ?? undefined, status: sp.get("status") ?? undefined }),
     orderBy: { seq: "asc" },
   });
-  const head = ["seq", "email", "name", "track", "role", "occupation", "industry", "country", "source", "phase", "cohort", "status", "marketing_ok", "joined_at"];
+  const head = ["seq", "email", "name", "role", "occupation", "country", "source", "phase", "cohort", "status", "marketing_ok", "joined_at"];
   const lines = [head.join(",")].concat(
     rows.map((r) =>
-      [r.seq, r.email, r.name, r.trackInterest, r.roleType, r.occupation, r.industry, r.country, r.source, r.phase, r.cohort, r.status, r.consentMarketing, r.createdAt].map(cell).join(","),
+      [r.seq, r.email, r.name, r.roleType, r.occupation, r.country, r.source, r.phase, r.cohort, r.status, r.consentMarketing, r.createdAt].map(cell).join(","),
     ),
   );
   return new NextResponse(lines.join("\r\n"), {

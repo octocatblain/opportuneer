@@ -14,8 +14,8 @@ const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 /** Where an admin feedback action returns to: the same filtered list (same-site /admin/feedback path only). */
 const backToList = (form: FormData): never => {
   const b = text(form, "back");
-  revalidatePath("/admin", "layout"); // refreshes the sidebar badge too
-  return redirect(b.startsWith("/admin/feedback") ? b : "/admin/feedback");
+  revalidatePath("/app/admin", "layout"); // refreshes the sidebar badge too
+  return redirect(b.startsWith("/app/admin/feedback") ? b : "/app/admin/feedback");
 };
 
 export async function deleteFeedbackAction(form: FormData) {

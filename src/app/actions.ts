@@ -3,11 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Stage } from "@prisma/client";
-import { currentBase, requireSuper, requireUser } from "@/lib/auth";
+import { currentBase, isSuper, requireOwner, requireSuper, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { disconnectGmail } from "@/lib/gmail";
 import { resetConfigSection, saveConfigSection } from "@/lib/config";
-import { detectIndustry } from "@/lib/scoring";
 import * as svc from "@/lib/services";
 
 /** Run a task; on failure, bounce back to the page with the error in the URL. */
@@ -25,8 +24,17 @@ async function attempt(back: string, fn: () => Promise<unknown>, success?: strin
   if (success) redirect(`${back}${sep}ok=${encodeURIComponent(success)}`);
 }
 
-/** Redirect prefix for the client space the person is in (remembered by middleware; admins may be in any). */
+/** Redirect prefix: My Workspace (/me) for the owner, the Public Workspace (/app) for members. */
 const baseFor = currentBase;
+
+/**
+ * Job search actions are shared by both workspaces: members run them in the Public Workspace, the owner in My Workspace.
+ * Administrators have no job search of their own, except the owner, who must be in their Google session.
+ */
+async function actor() {
+  const u = await requireUser();
+  return isSuper(u) ? requireOwner() : u;
+}
 
 const str = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -38,7 +46,7 @@ const int = (f: FormData, k: string) => {
 };
 
 export async function scanAction() {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   let summary = "";
   await attempt(base, async () => {
@@ -50,7 +58,7 @@ export async function scanAction() {
 }
 
 export async function importJobAction(form: FormData) {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   let id = "";
   await attempt(`${base}/jobs?add=1`, async () => {
@@ -60,82 +68,17 @@ export async function importJobAction(form: FormData) {
   redirect(`${base}/opportunities/${id}`);
 }
 
-export async function addCompanyAction(form: FormData) {
-  const user = await requireUser();
-  const base = await baseFor(user);
-  let id = "";
-  await attempt(`${base}/companies`, async () => {
-    const name = str(form, "name");
-    if (!name) throw new Error("Company name is required.");
-    const c = await svc.upsertCompany(user.id, name, {
-      website: str(form, "website"),
-      notes: str(form, "notes"),
-      industry: detectIndustry(name, str(form, "notes")),
-    });
-    await svc.rescoreCompany(user.id, c.id);
-    id = c.id;
-  });
-  redirect(`${base}/companies/${id}`);
-}
-
-export async function updateCompanyAction(form: FormData) {
-  const user = await requireUser();
-  const base = await baseFor(user);
-  const id = str(form, "id")!;
-  await attempt(`${base}/companies/${id}`, async () => {
-    await db.company.findFirstOrThrow({ where: { id, userId: user.id }, select: { id: true } });
-    await db.company.update({
-      where: { id },
-      data: {
-        website: str(form, "website"),
-        industry: str(form, "industry"),
-        location: str(form, "location"),
-        employees: int(form, "employees"),
-        revenueNote: str(form, "revenueNote"),
-        aiMaturity: int(form, "aiMaturity"),
-        growthSignals: str(form, "growthSignals"),
-        recurringNeeds: str(form, "recurringNeeds"),
-        contactName: str(form, "contactName"),
-        contactEmail: str(form, "contactEmail"),
-        contactRole: str(form, "contactRole"),
-        notes: str(form, "notes"),
-      },
-    });
-    await svc.rescoreCompany(user.id, id);
-    const jobs = await db.opportunity.findMany({ where: { userId: user.id, companyId: id, track: "JOB" }, select: { id: true } });
-    for (const j of jobs) await svc.rescoreJob(user.id, j.id);
-  }, "Saved and re-scored");
-}
-
-export async function researchCompanyAction(form: FormData) {
-  const user = await requireUser();
-  const base = await baseFor(user);
-  const id = str(form, "id")!;
-  await attempt(`${base}/companies/${id}`, () => svc.researchCompanyById(user.id, id, str(form, "extra") ?? ""), "Research updated");
-}
-
 /** "About this company" paragraph, searched live on the web. Returns to the page it was started from. */
 export async function aboutCompanyAction(form: FormData) {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   const id = str(form, "id")!;
   const oppId = str(form, "oppId");
   await attempt(oppId ? `${base}/opportunities/${oppId}` : `${base}/companies/${id}`, () => svc.aboutCompanyById(user.id, id), "Company profile updated");
 }
 
-export async function startPitchAction(form: FormData) {
-  const user = await requireUser();
-  const base = await baseFor(user);
-  const id = str(form, "id")!;
-  let oppId = "";
-  await attempt(`${base}/companies/${id}`, async () => {
-    oppId = (await svc.startPitch(user.id, id)).id;
-  });
-  redirect(`${base}/opportunities/${oppId}`);
-}
-
 export async function setStageAction(form: FormData) {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   const id = str(form, "id")!;
   const back = str(form, "back") ?? `${base}/opportunities/${id}`;
@@ -143,26 +86,26 @@ export async function setStageAction(form: FormData) {
 }
 
 export async function generateAction(form: FormData) {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   const id = str(form, "id")!;
   const what = str(form, "what");
   await attempt(
     `${base}/opportunities/${id}`,
-    () => (what === "pitch" ? svc.generatePitch(user.id, id) : what === "followup" ? svc.generateFollowUp(user.id, id) : svc.generateApplication(user.id, id)),
+    () => (what === "pitch" ? requireOwner().then(() => svc.generatePitch(user.id, id)) : what === "followup" ? svc.generateFollowUp(user.id, id) : svc.generateApplication(user.id, id)),
     "Drafts ready below",
   );
 }
 
 export async function saveDocAction(form: FormData) {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   const id = str(form, "oppId")!;
   await attempt(`${base}/opportunities/${id}`, () => svc.updateDocument(user.id, str(form, "docId")!, str(form, "subject"), str(form, "content") ?? ""), "Saved");
 }
 
 export async function gmailDraftAction(form: FormData) {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   const id = str(form, "oppId")!;
   await attempt(
@@ -176,7 +119,7 @@ export async function gmailDraftAction(form: FormData) {
 }
 
 export async function updateOpportunityAction(form: FormData) {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   const id = str(form, "id")!;
   await attempt(`${base}/opportunities/${id}`, async () => {
@@ -200,7 +143,7 @@ export async function updateOpportunityAction(form: FormData) {
 }
 
 export async function deleteOpportunityAction(form: FormData) {
-  const user = await requireUser();
+  const user = await actor();
   const base = await baseFor(user);
   const id = str(form, "id")!;
   await db.opportunity.deleteMany({ where: { id, userId: user.id } });
@@ -209,19 +152,19 @@ export async function deleteOpportunityAction(form: FormData) {
 }
 
 export async function disconnectGmailAction() {
-  const user = await requireUser();
+  const user = await actor();
   await disconnectGmail(user.id);
-  revalidatePath("/client", "layout");
+  revalidatePath("/", "layout");
 }
 
 export async function saveConfigAction(form: FormData) {
   await requireSuper();
   const section = str(form, "section") ?? "";
-  await attempt("/admin/config", () => saveConfigSection(section, String(form.get("json") ?? "")), `Saved "${section}"`);
+  await attempt("/app/admin/config", () => saveConfigSection(section, String(form.get("json") ?? "")), `Saved "${section}"`);
 }
 
 export async function resetConfigAction(form: FormData) {
   await requireSuper();
   const section = str(form, "section") ?? "";
-  await attempt("/admin/config", () => resetConfigSection(section), `Reset "${section}" to defaults`);
+  await attempt("/app/admin/config", () => resetConfigSection(section), `Reset "${section}" to defaults`);
 }

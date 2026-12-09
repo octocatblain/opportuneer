@@ -108,8 +108,14 @@ describe("per-account config", () => {
     assert.ok(c.titleFamilies[1].keywords.includes("data analyst"), "seniority is dropped so plain 'data analyst' posts match");
   });
 
-  it("saved pitch profile replaces the agency, offer and client floor; Red Star is not leaked", () => {
+  it("a member's pitch profile is ignored (pitching is the owner's workspace)", () => {
     const c = applyUserPrefs(defaultConfig(), who(), row);
+    assert.equal(c.company.name, "");
+    assert.equal(c.packages.length, 0);
+  });
+
+  it("the owner's saved pitch profile replaces the agency, offer and client floor; Red Star is not leaked", () => {
+    const c = applyUserPrefs(defaultConfig(), who("SUPERUSER"), row);
     assert.equal(c.company.name, "Acme Digital");
     assert.equal(c.company.clientFloorKes, 40000);
     assert.deepEqual(c.packages.map((p) => p.name), ["Site Starter", "Care Plan"]);
@@ -129,12 +135,10 @@ describe("per-account config", () => {
     assert.ok(Number.isNaN(regular.job.localMonthlyUsd));
   });
 
-  it("onboarding steps depend on the tracks the account has", () => {
-    assert.deepEqual(missingSteps("BOTH", null), ["basics", "resume", "job", "pitch"]);
-    assert.deepEqual(missingSteps("JOB", null), ["basics", "resume", "job"]);
-    assert.deepEqual(missingSteps("PITCH", null), ["basics", "pitch"]);
-    assert.deepEqual(missingSteps("PITCH", { basicsDoneAt: done, jobDoneAt: null, pitchDoneAt: done, resumePath: null }), []);
-    assert.deepEqual(missingSteps("BOTH", { basicsDoneAt: done, jobDoneAt: done, pitchDoneAt: null, resumePath: "x" }), ["pitch"]);
+  it("onboarding asks members for basics, a resume and job targets (never the pitch offer)", () => {
+    assert.deepEqual(missingSteps(null), ["basics", "resume", "job"]);
+    assert.deepEqual(missingSteps({ basicsDoneAt: done, jobDoneAt: null, resumePath: "x" }), ["job"]);
+    assert.deepEqual(missingSteps({ basicsDoneAt: done, jobDoneAt: done, resumePath: "x" }), []);
   });
 
   it("scoring and matching use the profile of the account they run for, even concurrently", async () => {
@@ -159,14 +163,14 @@ describe("per-account config", () => {
     assert.ok(far.excluded, "$500 is far below the user's own floor");
     assert.equal(fit.titleFamily, "custom-senior-data-analyst");
     assert.ok(fit.belowTarget, "$1,200 is below the user's own $1,500 floor");
-    assert.equal((await loadUserConfig(u1.id)).company.name, "Acme Digital");
+    assert.equal((await loadUserConfig(u1.id)).company.name, "", "a member's saved pitch profile is never applied");
     assert.equal((await loadUserConfig(u2.id)).company.name, "");
     assert.equal(await runForUser(u2.id, async () => shouldMentionCompany("AI Lead", "contract")), false, "no agency, so nothing to mention");
     assert.equal(cfg().company.name, "Red Star Standard", "outside runForUser the global config is untouched");
   });
 
   it("a scan refuses to run before the job profile exists", async () => {
-    const fresh = await makeUser("kyc3", { onboarded: false, trackAccess: "JOB" });
+    const fresh = await makeUser("kyc3", { onboarded: false });
     await assert.rejects(svc.runScan(fresh.id), /Finish your job search profile/);
     await cleanup([fresh]);
   });

@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { disconnectGmailAction } from "@/app/actions";
 import { changeEmailAction, deleteOwnAccountAction, updateProfileAction } from "@/app/profile-actions";
 import { changePasswordAction, logoutAction, revokeOtherSessionsAction, revokeSessionAction } from "@/app/auth-actions";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Brand } from "@/components/brand-icons";
-import { currentSession, isSuper, requireSpace } from "@/lib/auth";
-import { clientBase, isSpace } from "@/lib/spaces";
+import { currentSession, isSuper, requireWorkspace } from "@/lib/auth";
+import { ADMIN, wsBase, type Ws } from "@/lib/workspaces";
 import { db } from "@/lib/db";
 import { btn, btnGhost, Card, Chip, Flash, input } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
@@ -16,8 +16,6 @@ import { loadConfig } from "@/lib/config";
 import { getSetting } from "@/lib/db";
 import { ATTACHMENT_TYPES, fmtBytes, kindShort } from "@/lib/feedback-shared";
 import { gmailAccount, gmailConfigured } from "@/lib/gmail";
-
-export const dynamic = "force-dynamic";
 
 type Scan = { at: string; counts: Record<string, { fetched: number; matched: number; added: number }>; errors: string[] } | null;
 
@@ -32,12 +30,12 @@ const sections = [
 type Tab = (typeof sections)[number][0];
 const STATUS_LABEL: Record<string, string> = { NEW: "Received", READ: "Seen by the team", RESOLVED: "Resolved" };
 
-export const metadata: Metadata = { title: "Settings" };
+export const settingsMetadata: Metadata = { title: "Settings" };
 
-export default async function Settings({ params, searchParams }: { params: Promise<{ space: string }>; searchParams: Promise<{ ok?: string; error?: string; tab?: string }> }) {
-  const { space } = await params;
-  if (!isSpace(space)) notFound();
-  await requireSpace(space);
+/** Account settings, in either workspace (each shows its own links). */
+export async function SettingsView({ ws, searchParams }: { ws: Ws; searchParams: Promise<{ ok?: string; error?: string; tab?: string }> }) {
+  await requireWorkspace(ws);
+  const base = wsBase(ws);
   const sp = await searchParams;
   const tab: Tab = sections.find(([id]) => id === sp.tab)?.[0] ?? "account";
   const me = await currentSession();
@@ -55,8 +53,8 @@ export default async function Settings({ params, searchParams }: { params: Promi
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="page-title">Settings</h1>
         {isSuper(me.user) && (
-          <Link href="/admin" className={btnGhost}>
-            Admin area
+          <Link href={ADMIN} className={btnGhost}>
+            Public Workspace admin
           </Link>
         )}
       </div>
@@ -66,7 +64,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
             {sections.map(([id, label]) => (
               <li key={id}>
                 <Link
-                  href={`/client/${space}/settings?tab=${id}`}
+                  href={`${base}/settings?tab=${id}`}
                   role="tab"
                   aria-selected={tab === id}
                   aria-current={tab === id ? "page" : undefined}
@@ -87,8 +85,8 @@ export default async function Settings({ params, searchParams }: { params: Promi
           </div>
           <Card title="Profile">
             <p className="mb-3 text-sm text-ink-3">
-              Your resume, job targets and agency offer live on the{" "}
-              <Link href={`/client/${space}/profile`} className="link">
+              Your resume{ws === "me" ? ", job targets and agency offer" : " and job targets"} live on the{" "}
+              <Link href={`${base}/profile`} className="link">
                 Profile page
               </Link>
               .
@@ -102,6 +100,11 @@ export default async function Settings({ params, searchParams }: { params: Promi
                 Save name
               </SubmitButton>
             </form>
+            {ws === "me" ? (
+              <p className="mt-4 border-t border-rule pt-3 text-sm text-ink-3">
+                Sign-in email: <b>{me.user.email}</b>. This Google account is what opens My Workspace, so it is set on the server (SUPERUSER_EMAIL), not here.
+              </p>
+            ) : (
             <form action={changeEmailAction} className="mt-4 space-y-2 border-t border-rule pt-3 text-sm">
               <label className="block text-xs font-medium text-ink-3" htmlFor="profile-email">
                 Sign-in email
@@ -112,15 +115,18 @@ export default async function Settings({ params, searchParams }: { params: Promi
                 Change email
               </SubmitButton>
             </form>
+            )}
           </Card>
-  <Card title="Plan and usage">
-            <p className="text-sm">
-              {credits === null ? "Owner account: no credit limits." : <>Credits left: <b>{credits}</b>. Tracks: <b>{me.user.trackAccess.toLowerCase()}</b>.</>}{" "}
-              <Link href={`${clientBase(space)}/usage`} className="link">
-                See usage, history and top-ups
-              </Link>
-            </p>
-          </Card>
+          {credits !== null && (
+            <Card title="Plan and usage">
+              <p className="text-sm">
+                Credits left: <b>{credits}</b>.{" "}
+                <Link href={`${base}/usage`} className="link">
+                  See usage, history and top-ups
+                </Link>
+              </p>
+            </Card>
+          )}
         </div>
         )}
 
@@ -297,7 +303,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
           </div>
   <Card title="Send feedback">
             <div className="mt-4">
-              <FeedbackForm page={`${clientBase(space)}/settings`} name={me.user.name ?? ""} email={me.user.email} compact />
+              <FeedbackForm page={`${base}/settings`} name={me.user.name ?? ""} email={me.user.email} compact />
             </div>
           </Card>
           <Card title="Your feedback history">

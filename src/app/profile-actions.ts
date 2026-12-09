@@ -30,6 +30,7 @@ export async function changeEmailAction(form: FormData) {
   const email = normalizeEmail(text(form, "email"));
   if (!validEmail(email)) go(settings, "error", "Enter a valid email address.");
   if (email === user.email) go(settings, "error", "That is already your email.");
+  if (isSuper(user)) go(settings, "error", "The owner's email is set on the server (SUPERUSER_EMAIL): it decides who can open My Workspace.");
   if (await throttled(`email-change:${user.id}`)) go(settings, "error", "Too many attempts. Try again later.");
   if (user.passwordHash && !(await verifyPassword(String(form.get("password") ?? ""), user.passwordHash))) go(settings, "error", "Password is wrong.");
   if (await db.user.findUnique({ where: { email }, select: { id: true } })) go(settings, "error", "Another account already uses that email.");
@@ -52,17 +53,15 @@ export async function deleteOwnAccountAction(form: FormData) {
 
 // ---------- admin ----------
 
-/** Admin: edit another account's name and track access. */
+/** Admin: edit another account's name. */
 export async function adminUpdateUserAction(form: FormData) {
   await requireSuper();
   const id = text(form, "id");
-  const page = `/admin/users/${id}`;
-  const access = text(form, "trackAccess");
-  if (access !== "JOB" && access !== "PITCH" && access !== "BOTH") go(page, "error", "Choose a track access.");
+  const page = `/app/admin/users/${id}`;
   const target = await db.user.findUnique({ where: { id }, select: { id: true } });
-  if (!target) go("/admin", "error", "That account no longer exists.");
-  await db.user.update({ where: { id }, data: { name: text(form, "name").slice(0, 80) || null, trackAccess: access as "JOB" | "PITCH" | "BOTH" } });
-  revalidatePath("/admin");
+  if (!target) go("/app/admin", "error", "That account no longer exists.");
+  await db.user.update({ where: { id }, data: { name: text(form, "name").slice(0, 80) || null } });
+  revalidatePath("/app/admin");
   go(page, "ok", "Account updated.");
 }
 
@@ -71,7 +70,7 @@ export async function adminSignOutUserAction(form: FormData) {
   await requireSuper();
   const id = text(form, "id");
   const { count } = await db.session.deleteMany({ where: { userId: id } });
-  go(`/admin/users/${id}`, "ok", `Signed out ${count} ${count === 1 ? "session" : "sessions"}.`);
+  go(`/app/admin/users/${id}`, "ok", `Signed out ${count} ${count === 1 ? "session" : "sessions"}.`);
 }
 
 /** Admin: delete a client account and its data. Never the owner, never yourself. */
@@ -79,9 +78,9 @@ export async function adminDeleteUserAction(form: FormData) {
   const admin = await requireSuper();
   const id = text(form, "id");
   const target = await db.user.findUnique({ where: { id }, select: { id: true, email: true, role: true } });
-  if (!target) go("/admin", "error", "That account no longer exists.");
-  if (target!.id === admin.id || target!.role === "SUPERUSER") go(`/admin/users/${id}`, "error", "Owner accounts cannot be deleted.");
-  if (normalizeEmail(text(form, "confirm")) !== target!.email) go(`/admin/users/${id}`, "error", "Type the account email exactly to confirm deletion.");
+  if (!target) go("/app/admin", "error", "That account no longer exists.");
+  if (target!.id === admin.id || target!.role === "SUPERUSER") go(`/app/admin/users/${id}`, "error", "Owner accounts cannot be deleted.");
+  if (normalizeEmail(text(form, "confirm")) !== target!.email) go(`/app/admin/users/${id}`, "error", "Type the account email exactly to confirm deletion.");
   await deleteAccount(id);
-  go("/admin", "ok", `Deleted ${target!.email} and all of their data.`);
+  go("/app/admin", "ok", `Deleted ${target!.email} and all of their data.`);
 }

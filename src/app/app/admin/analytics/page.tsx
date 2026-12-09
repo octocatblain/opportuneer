@@ -92,7 +92,7 @@ export default async function AdminAnalytics({ searchParams }: { searchParams: P
   const href = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams({ ...base, ...(over as Record<string, string>) });
     for (const [k, v] of Object.entries(over)) if (v === undefined) p.delete(k);
-    return `/admin/analytics?${p}`;
+    return `/app/admin/analytics?${p}`;
   };
   const exportHref = (section: string, format: "csv" | "pdf", filtered = false) =>
     `/api/admin/analytics?${new URLSearchParams({ range: String(days), section, format, ...(filtered && name ? { name } : {}), ...(filtered && q ? { q } : {}) })}`;
@@ -128,7 +128,7 @@ export default async function AdminAnalytics({ searchParams }: { searchParams: P
             <a href={exportHref("summary", "pdf")} className={btn}>
               Export summary PDF
             </a>
-            <Link href="/admin" className="link text-sm font-medium">
+            <Link href="/app/admin" className="link text-sm font-medium">
               Back to admin
             </Link>
           </>
@@ -265,7 +265,7 @@ export default async function AdminAnalytics({ searchParams }: { searchParams: P
               Apply
             </button>
             {(name || q) && (
-              <Link href={`/admin/analytics?range=${days}${perPage !== 25 ? `&size=${perPage}` : ""}`} className={btnGhost}>
+              <Link href={`/app/admin/analytics?range=${days}${perPage !== 25 ? `&size=${perPage}` : ""}`} className={btnGhost}>
                 Clear
               </Link>
             )}

@@ -33,7 +33,7 @@ async function ensureDatabase() {
   }
 }
 
-const env = { ...process.env, DATABASE_URL: testUrl, SKIP_STARTUP_SCAN: "1", NEXT_DIST_DIR: ".next-test", NEXT_TELEMETRY_DISABLED: "1" };
+const env = { ...process.env, DATABASE_URL: testUrl, NEXT_DIST_DIR: ".next-test", NEXT_TELEMETRY_DISABLED: "1" };
 const run = (cmd: string, args: string[]) => spawnSync(cmd, args, { stdio: "inherit", env, shell: process.platform === "win32" }).status ?? 1;
 
 (async () => {

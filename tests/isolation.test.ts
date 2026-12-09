@@ -27,36 +27,34 @@ after(async () => {
 });
 
 describe("pages by id", () => {
-  it("owner can open their own opportunity and company (control)", async () => {
-    const o = await get(`/client/duo/opportunities/${wa.oppId}`, a);
+  it("a member can open their own opportunity (control)", async () => {
+    const o = await get(`/app/opportunities/${wa.oppId}`, a);
     assert.equal(o.status, 200);
     assert.match(await text(o), new RegExp(wa.marker));
-    const c = await get(`/client/duo/companies/${wa.companyId}`, a);
-    assert.equal(c.status, 200);
-    assert.match(await text(c), new RegExp(wa.marker));
   });
 
   it("another user gets nothing for an opportunity id", async () => {
-    const r = await get(`/client/duo/opportunities/${wb.oppId}`, a);
+    const r = await get(`/app/opportunities/${wb.oppId}`, a);
     const body = await text(r);
     assert.ok(r.status === 404 || /not found|404/i.test(body), `expected a not-found page, got ${r.status}`);
     assert.doesNotMatch(body, new RegExp(wb.marker));
   });
 
-  it("another user gets nothing for a company id", async () => {
-    const r = await get(`/client/duo/companies/${wb.companyId}`, a);
-    const body = await text(r);
-    assert.ok(r.status === 404 || /not found|404/i.test(body), `expected a not-found page, got ${r.status}`);
-    assert.doesNotMatch(body, new RegExp(wb.marker));
+  it("company pages are part of My Workspace: a member gets a 404, even for their own company", async () => {
+    for (const id of [wa.companyId, wb.companyId]) {
+      const r = await get(`/me/companies/${id}`, a);
+      assert.equal(r.status, 404);
+      assert.doesNotMatch(await text(r), /SECRET-/);
+    }
   });
 });
 
 describe("lists", () => {
-  for (const page of ["", "/pipeline", "/jobs", "/companies"]) {
-    it(`/client/duo${page || " (today)"} shows only the viewer's own rows`, async () => {
-      const body = await text(await get(`/client/duo${page}`, a));
+  for (const page of ["", "/pipeline", "/jobs"]) {
+    it(`/app${page || " (dashboard)"} shows only the viewer's own rows`, async () => {
+      const body = await text(await get(`/app${page}`, a));
       assert.doesNotMatch(body, new RegExp(wb.marker), "leaked the other user's data");
-      if (page === "/jobs" || page === "/companies") assert.match(body, new RegExp(wa.marker), "control: own data should be listed");
+      if (page === "/jobs") assert.match(body, new RegExp(wa.marker), "control: own data should be listed");
     });
   }
 });
@@ -97,16 +95,16 @@ describe("files and exports", () => {
 
 describe("admin and signed-out access", () => {
   it("a regular user is turned away from admin pages and APIs", async () => {
-    const page = await get("/admin", a);
+    const page = await get("/app/admin", a);
     assert.ok(page.status >= 300 && page.status < 400, `expected a redirect, got ${page.status}`);
     assert.doesNotMatch(page.headers.get("location") ?? "", /\/admin(\/|$)/);
-    assert.equal((await get(`/admin/users/${b.id}`, a)).status >= 300, true);
+    assert.equal((await get(`/app/admin/users/${b.id}`, a)).status >= 300, true);
     assert.equal((await get("/api/admin/waitlist", a)).status, 403);
     assert.equal((await get("/api/admin/invite-cohort", a, { method: "POST", body: new URLSearchParams({ cohort: "A" }) })).status, 403);
   });
 
   it("signed-out visitors cannot reach data", async () => {
-    const page = await get(`/client/duo/opportunities/${wb.oppId}`);
+    const page = await get(`/app/opportunities/${wb.oppId}`);
     assert.ok(page.status >= 300 && page.status < 400);
     assert.match(page.headers.get("location") ?? "", /\/login/);
     assert.equal((await get(`/api/files/${wb.oppId}/cv.pdf`)).status, 401);
@@ -122,11 +120,11 @@ describe("new screens render", () => {
   });
 
   it("signed-in pages carry the feedback button", async () => {
-    assert.match(await text(await get("/client/duo", a)), /Feedback/);
+    assert.match(await text(await get("/app", a)), /Feedback/);
   });
 
   it("the usage page shows the balance, limits, costs and history; the ledger CSV is admin-only", async () => {
-    const html = await text(await get("/client/duo/usage", a));
+    const html = await text(await get("/app/usage", a));
     for (const s of ["Usage and credits", "Credits left", "What things cost", "History"]) assert.match(html, new RegExp(s));
     assert.equal((await get("/api/admin/credits", a)).status, 403);
     const boss = await makeUser("iso-csv", { role: "SUPERUSER" });
@@ -134,7 +132,7 @@ describe("new screens render", () => {
       const csv = await get("/api/admin/credits", boss);
       assert.equal(csv.status, 200);
       assert.match(await csv.text(), /^date,email,action/);
-      assert.match(await text(await get(`/admin/users/${a.id}`, boss)), /Credits and limits/);
+      assert.match(await text(await get(`/app/admin/users/${a.id}`, boss)), /Credits and limits/);
     } finally {
       await cleanup([boss]);
     }
@@ -149,11 +147,11 @@ describe("new screens render", () => {
   it("admin sees the cohort invite buttons, the Google test-user list and the spend guard", async () => {
     const boss = await makeUser("iso-boss", { role: "SUPERUSER" });
     try {
-      const wl = await text(await get("/admin/waitlist", boss));
+      const wl = await text(await get("/app/admin/waitlist", boss));
       assert.match(wl, /Invite a cohort/);
       assert.match(wl, /invite-cohort/);
       assert.match(wl, /Google test users/);
-      assert.match(await text(await get("/admin/credits", boss)), /Monthly spend guard/);
+      assert.match(await text(await get("/app/admin/credits", boss)), /Monthly spend guard/);
     } finally {
       await cleanup([boss]);
     }

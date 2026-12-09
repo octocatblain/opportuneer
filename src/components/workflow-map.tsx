@@ -38,17 +38,17 @@ const STEPS: Step[] = [
   {
     n: "3",
     title: "Score",
-    lead: "Every role and company gets a fit score.",
-    chips: ["Size", "Budget signals", "Late to AI", "Growth"],
-    note: "Then one call: apply, pitch, or both.",
+    lead: "Every role gets a fit score, with the reasons.",
+    chips: ["Title fit", "Pay floor", "Location", "Trust check"],
+    note: "Then one call: apply or skip.",
     area: "xl:left-[83.33%] xl:top-1/2",
   },
   {
     n: "4",
     title: "Draft",
     lead: "Documents are written for you.",
-    chips: ["Tailored CV", "Cover letter", "Proposal / pitch", "Gmail draft"],
-    note: "A full job application is about 10 credits, a full proposal about 8.",
+    chips: ["Tailored CV", "Cover letter", "Application email", "Gmail draft"],
+    note: "A full job application is about 10 credits.",
     area: "xl:left-[66.67%] xl:top-[84%]",
   },
   {

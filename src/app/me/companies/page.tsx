@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { addCompanyAction } from "@/app/actions";
+import { addCompanyAction } from "@/app/pitch-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { btnSignal, Card, Empty, Flash, input, PAGE_SIZE, PageHeader, pageParam, Pagination, ScorePill, Segmented, TrackBadge } from "@/components/ui";
-import { requireSpace } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { loadUserConfig } from "@/lib/config";
 import { db } from "@/lib/db";
-import { clientBase, isSpace, spaceAllowsTrack } from "@/lib/spaces";
+import { ME } from "@/lib/workspaces";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +15,10 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   return { title: filter === "pitch" ? "Companies worth pitching" : filter === "researched" ? "Researched companies" : "Companies" };
 }
 
-export default async function Companies({ params, searchParams }: { params: Promise<{ space: string }>; searchParams: Promise<{ error?: string; filter?: string; page?: string }> }) {
-  const { space } = await params;
-  if (!isSpace(space)) notFound();
-  const user = await requireSpace(space);
-  const base = clientBase(space);
-  if (!spaceAllowsTrack(space, "PITCH")) redirect(base);
+/** My Workspace: prospects for Red Star Standard, best fit first. */
+export default async function Companies({ searchParams }: { searchParams: Promise<{ error?: string; filter?: string; page?: string }> }) {
+  const user = await requireOwner();
+  const base = ME;
 
   const { industries } = await loadUserConfig(user.id);
   const sp = await searchParams;

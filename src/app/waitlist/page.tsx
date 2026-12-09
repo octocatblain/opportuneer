@@ -6,7 +6,6 @@ import { CircleTick, Envelope, Hearts, NoteArrow, PaperPlane, Sparkle, Spiral, S
 import { Motion } from "@/components/gsap-motion";
 import { SubmitButton } from "@/components/submit-button";
 import { btnSignal, Flash, input } from "@/components/ui";
-import { industries } from "@/config/profile";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import { COHORT_A_SIZE, COHORT_B_SIZE, OCCUPATIONS, PILOT_SIZE, ROLE_TYPES, waitlistCounts } from "@/lib/waitlist";
 
@@ -108,19 +107,6 @@ export default async function Waitlist({ searchParams }: { searchParams: Promise
           <span className="text-xs font-medium text-ink-3">Email</span>
           <input name="email" type="email" required autoComplete="email" className={input} />
         </label>
-        <fieldset className="space-y-1 text-sm">
-          <legend className="text-xs font-medium text-ink-3">I want to use Opportuneer to</legend>
-          {[
-            ["SEEKER", "Find a job (Seeker)"],
-            ["PITCH", "Win clients as a freelancer, agency or recruiter (Pitch)"],
-            ["BOTH", "Both"],
-          ].map(([v, label], i) => (
-            <label key={v} className="flex items-center gap-2">
-              <input type="radio" name="track" value={v} required defaultChecked={i === 0} />
-              {label}
-            </label>
-          ))}
-        </fieldset>
         <label className="block text-sm">
           <span className="text-xs font-medium text-ink-3">I am a</span>
           <select name="roleType" className={input} defaultValue="">
@@ -132,25 +118,14 @@ export default async function Waitlist({ searchParams }: { searchParams: Promise
             ))}
           </select>
         </label>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3">
           <label className="block text-sm">
-            <span className="text-xs font-medium text-ink-3">Your field (job seekers)</span>
+            <span className="text-xs font-medium text-ink-3">Your field</span>
             <select name="occupation" className={input} defaultValue="">
               <option value="">Choose (optional)</option>
               {OCCUPATIONS.map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm">
-            <span className="text-xs font-medium text-ink-3">Industry you pitch to</span>
-            <select name="industry" className={input} defaultValue="">
-              <option value="">Choose (optional)</option>
-              {industries.map((i) => (
-                <option key={i.key} value={i.key}>
-                  {i.label}
                 </option>
               ))}
             </select>

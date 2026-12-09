@@ -9,7 +9,7 @@ datasource db {
 
 enum Track {
   JOB // apply as an employee
-  PITCH // pitch Red Star Standard
+  PITCH // pitch Red Star Standard: owner only (My Workspace)
 }
 
 enum Stage {
@@ -25,8 +25,8 @@ enum Stage {
 }
 
 enum Role {
-  SUPERUSER // seeded owner: sees and manages every user's content
-  USER // sees only their own content
+  SUPERUSER // seeded owner: administers the Public Workspace; with the owner email and a Google session also opens My Workspace
+  USER // Public Workspace member: sees only their own content (job board and applications pipeline)
 }
 
 enum DocKind {
@@ -67,26 +67,27 @@ model Company {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   opportunities   Opportunity[]
+  decks           PitchDeck[]
 
   @@unique([userId, name])
   @@index([userId])
 }
 
 model Opportunity {
-  id           String     @id @default(cuid())
+  id           String      @id @default(cuid())
   userId       String
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   track        Track
   title        String // job title, or pitch headline
   companyId    String?
-  company      Company?   @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  company      Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
   source       String // remotive, arbeitnow, manual, linkedin-paste, research...
   sourceId     String? // id at the source, for de-duplication
   url          String?
   description  String?
   location     String?
-  remote       Boolean    @default(false)
-  verified     Boolean    @default(false) // job board marked the employer/post as verified
+  remote       Boolean     @default(false)
+  verified     Boolean     @default(false) // job board marked the employer/post as verified
   employment   String? // full-time, contract, part-time
   salaryMin    Int?
   salaryMax    Int?
@@ -94,14 +95,15 @@ model Opportunity {
   salaryPeriod String? // month, year
   fitScore     Int? // 0-100
   fitBreakdown Json?
-  stage        Stage      @default(FOUND)
+  stage        Stage       @default(FOUND)
   followUpAt   DateTime?
   sentAt       DateTime?
   postedAt     DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
   documents    Document[]
   activities   Activity[]
+  decks        PitchDeck[]
 
   @@unique([userId, source, sourceId])
   @@index([userId])
@@ -144,12 +146,14 @@ model User {
   passwordHash    String? // scrypt; null for Google-only accounts
   googleId        String?          @unique
   role            Role             @default(USER)
-  trackAccess     TrackAccess      @default(BOTH) // which tracks this account may use; gates screens and caps
   cohort          String? // "A" | "B" for pilot users, copied from the waitlist entry when the invite is accepted
   freeUntil       DateTime? // free access ends here (copied from the waitlist entry)
   foundingUntil   DateTime? // founding-member pricing ends here (copied from the waitlist entry)
   createdAt       DateTime         @default(now())
   lastLoginAt     DateTime?
+  /// The last workspace page opened (e.g. /me/decks/abc), so the next sign-in resumes there while it is recent (config auth.resumeDays).
+  lastPath        String?
+  lastPathAt      DateTime?
   sessions        Session[]
   companies       Company[]
   opportunities   Opportunity[]
@@ -163,15 +167,9 @@ model User {
   kyc             UserProfile?
   creditLots      CreditLot[]
   aiCalls         AiCall[]
-  /// Admin overrides of the credit limits for this account: { dailyLimit?, perMinute?, monthlyCaps?: { JOB?, PITCH? }, costs?: { action: n } }
+  decks           PitchDeck[]
+  /// Admin overrides of the credit limits for this account: { dailyLimit?, perMinute?, monthlyCaps?: { JOB? }, costs?: { action: n } }
   creditOverrides Json?
-}
-
-/// Which tracks an account may use. Opportunity.track stays JOB | PITCH: a single item is one or the other.
-enum TrackAccess {
-  JOB
-  PITCH
-  BOTH
 }
 
 enum InviteStatus {
@@ -183,7 +181,6 @@ enum InviteStatus {
 model Invite {
   id              String         @id @default(cuid())
   email           String // stored lowercase
-  trackAccess     TrackAccess    @default(BOTH)
   status          InviteStatus   @default(PENDING)
   waitlistEntryId String?        @unique
   waitlistEntry   WaitlistEntry? @relation(fields: [waitlistEntryId], references: [id], onDelete: SetNull)
@@ -322,12 +319,6 @@ model Session {
   @@index([expiresAt])
 }
 
-enum WaitlistTrack {
-  SEEKER
-  PITCH
-  BOTH
-}
-
 enum WaitlistStatus {
   WAITING
   INVITED
@@ -347,10 +338,8 @@ model WaitlistEntry {
   seq              Int            @unique @default(autoincrement()) // join order
   email            String         @unique // stored lowercase
   name             String?
-  trackInterest    WaitlistTrack
   roleType         String? // job_seeker | freelancer_agency | recruiter_coach | other
   occupation       String? // optional, job seekers
-  industry         String? // optional, key from config industries (pitch track)
   country          String?
   source           String? // ?src= tag from the link or post
   consentMarketing Boolean        @default(false)
@@ -374,7 +363,7 @@ model UserProfile {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   basics          Json? // name, phone, location, notice period, links
   jobPrefs        Json? // job track: titles, industries, pay floors, locations
-  pitchPrefs      Json? // pitch track: the user's own agency, offer/packages, client floor
+  pitchPrefs      Json? // owner only (My Workspace): the agency offer, packages and client floor used by pitches and decks
   basicsDoneAt    DateTime?
   jobDoneAt       DateTime?
   pitchDoneAt     DateTime?
@@ -398,7 +387,6 @@ model Subscription {
   id                String             @id @default(cuid())
   userId            String             @unique
   user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan              TrackAccess
   status            SubscriptionStatus @default(ACTIVE)
   currentPeriodEnd  DateTime // paid until this moment
   graceUntil        DateTime? // set when status is GRACE
@@ -430,7 +418,6 @@ model Payment {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   reference    String        @unique // our reference, sent to Paystack and echoed in webhooks
   kind         PaymentKind
-  plan         TrackAccess? // set for SUBSCRIPTION
   credits      Int           @default(0) // credits this payment grants (plan allowance or top-up)
   amountKes    Int
   stage        String? // free | founding | standard: the price stage applied
@@ -466,4 +453,34 @@ model WaitlistPending {
   createdAt DateTime @default(now())
 
   @@index([expiresAt])
+}
+
+enum DeckStatus {
+  DRAFT
+  READY
+  SENT
+}
+
+/// A pitch deck (owner only, My Workspace). Slides are JSON: [{ id, layout, title, subtitle?, bullets[], notes? }].
+model PitchDeck {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId     String?
+  company       Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  opportunityId String?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  title         String
+  audience      String? // who will see it and what it should achieve
+  brief         String? // notes for the AI: angle, must-mention points, tone
+  angle         String? // the angle chosen by the AI (or written by the owner)
+  slides        Json
+  status        DeckStatus   @default(DRAFT)
+  pdfPath       String? // relative to /storage
+  provider      String? // which AI wrote it
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([userId, updatedAt])
+  @@index([companyId])
 }

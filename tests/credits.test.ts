@@ -46,7 +46,7 @@ describe("ledger", () => {
 
   it("a refund is a compensating row, so the ledger keeps the history", async () => {
     const u = await paying();
-    const id = await chargeCredits(u.id, "pitch");
+    const id = await chargeCredits(u.id, "application");
     await refundCredits(u.id, id);
     assert.equal(await creditBalance(u.id), 1000);
     assert.equal(await db.creditLedger.count({ where: { userId: u.id } }), 3); // grant + charge + refund
@@ -58,10 +58,11 @@ describe("ledger", () => {
     await assert.rejects(chargeCredits(u.id, "application"), /Not enough credits/);
   });
 
-  it("refuses a track the account does not include", async () => {
-    const u = await makeUser("jobonly", { trackAccess: "JOB", credits: 100 });
+  it("refuses pitch actions for members: pitching is the owner's workspace", async () => {
+    const u = await makeUser("member", { credits: 100 });
     users.push(u);
-    await assert.rejects(chargeCredits(u.id, "pitch"), /pitching track/);
+    await assert.rejects(chargeCredits(u.id, "pitch"), /not part of this workspace/);
+    await assert.rejects(chargeCredits(u.id, "deck"), /not part of this workspace/);
   });
 
   it("owner account is never limited but is still recorded", async () => {
@@ -80,7 +81,6 @@ describe("per-user caps", () => {
     await chargeCredits(u.id, "application");
     await chargeCredits(u.id, "import");
     await assert.rejects(chargeCredits(u.id, "application"), /Monthly limit reached/);
-    await chargeCredits(u.id, "pitch"); // the other track is unaffected
   });
 
   it("daily guard stops the 31st AI action of a day (limit 30)", async () => {

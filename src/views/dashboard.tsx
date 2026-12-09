@@ -1,35 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { scanAction } from "@/app/actions";
 import { Gauge, Legend, Meter, Metric, StackedBars, type BarDatum } from "@/components/dash";
 import { SubmitButton } from "@/components/submit-button";
-import { btnSignal, Card, Empty, Flash, OppRow, PageHeader, ScorePill, TrackBadge } from "@/components/ui";
-import { requireSpace } from "@/lib/auth";
+import { btnSignal, Card, Chip, Empty, Flash, OppRow, PageHeader, ScorePill, TrackBadge } from "@/components/ui";
+import { requireWorkspace } from "@/lib/auth";
 import { db, getSetting } from "@/lib/db";
-import { clientBase, isSpace, spaceAllowsTrack } from "@/lib/spaces";
-
-export const dynamic = "force-dynamic";
+import { DECK_STATUS_LABEL } from "@/lib/pitch/decks";
+import { parseSlides } from "@/lib/pitch/deck-render";
+import { wsBase, type Ws } from "@/lib/workspaces";
 
 type Scan = { at: string; counts: Record<string, { fetched: number; matched: number; added: number }>; errors: string[] } | null;
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const dashboardMetadata: Metadata = { title: "Dashboard" };
 
-/** Dashboard of a client space. Jobs-only spaces hide pitch widgets and vice versa. */
-export default async function Dashboard({ params, searchParams }: { params: Promise<{ space: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const { space } = await params;
-  if (!isSpace(space)) notFound();
-  const { id: userId } = await requireSpace(space);
-  const base = clientBase(space);
-  const showJobs = spaceAllowsTrack(space, "JOB");
-  const showPitches = spaceAllowsTrack(space, "PITCH");
+/** Dashboard of a workspace. My Workspace adds the pitch widgets (prospects, recent decks); the Public Workspace is jobs only. */
+export async function DashboardView({ ws, searchParams }: { ws: Ws; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const { id: userId } = await requireWorkspace(ws);
+  const base = wsBase(ws);
+  const showJobs = true;
+  const showPitches = ws === "me";
   const sp = await searchParams;
   const weekAgo = new Date(Date.now() - 7 * 86400_000);
   const dayStart = new Date();
   dayStart.setHours(0, 0, 0, 0);
   const chartFrom = new Date(dayStart.getTime() - 6 * 86400_000);
   const trackFilter = showJobs && showPitches ? {} : { track: showJobs ? ("JOB" as const) : ("PITCH" as const) };
-  const [shortlist, followUps, prospects, counts, lastScan, recent, fit] = await Promise.all([
+  const [shortlist, followUps, prospects, counts, lastScan, recent, fit, decks] = await Promise.all([
     showJobs
       ? db.opportunity.findMany({
           where: { userId, track: "JOB", stage: { in: ["FOUND", "SHORTLISTED"] }, createdAt: { gte: weekAgo } },
@@ -54,6 +51,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
     getSetting<Scan>(`lastScan:${userId}`, null),
     db.opportunity.findMany({ where: { userId, createdAt: { gte: chartFrom }, ...trackFilter }, select: { createdAt: true, track: true } }),
     db.opportunity.aggregate({ where: { userId, track: "JOB", fitScore: { not: null }, stage: { not: "ARCHIVED" } }, _avg: { fitScore: true } }),
+    showPitches ? db.pitchDeck.findMany({ where: { userId }, orderBy: { updatedAt: "desc" }, take: 4, include: { company: { select: { name: true } } } }) : Promise.resolve([]),
   ]);
   const count = (s: string) => counts.find((c) => c.stage === s)?._count ?? 0;
 
@@ -198,6 +196,37 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
                         <ScorePill score={c.score} />
                         <span className="flex-1 truncate text-sm font-medium">{c.name}</span>
                         <TrackBadge track={c.recommendation} both={c.recommendBoth} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+        )}
+
+        {showPitches && (
+          <div className="xl:col-span-12">
+            <Card
+              title="Recent pitch decks"
+              actions={
+                <Link href={`${base}/decks`} className="link text-sm font-medium">
+                  All decks
+                </Link>
+              }
+            >
+              {decks.length === 0 ? (
+                <Empty>No decks yet. Build one from a researched company, or start a general capabilities deck.</Empty>
+              ) : (
+                <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+                  {decks.map((d) => (
+                    <li key={d.id}>
+                      <Link href={`${base}/decks/${d.id}`} className="block rounded-md bg-paper px-3 py-3 transition-colors hover:bg-paper-2">
+                        <span className="block truncate text-sm font-medium">{d.title}</span>
+                        <span className="mt-1 flex items-center gap-2 text-xs text-muted">
+                          <Chip tone={d.status === "READY" ? "mint" : d.status === "SENT" ? "sky" : undefined}>{DECK_STATUS_LABEL[d.status]}</Chip>
+                          {parseSlides(d.slides).length} slides{d.company ? ` · ${d.company.name}` : ""}
+                        </span>
                       </Link>
                     </li>
                   ))}

@@ -2,9 +2,9 @@
  * What an account owes and what it can use right now, derived from its dates, subscription and payments.
  * Pure derivation lives in `accessState`, so it can be tested without a database.
  */
-import type { SubscriptionStatus, TrackAccess } from "@prisma/client";
+import type { SubscriptionStatus } from "@prisma/client";
 import { db } from "@/lib/db";
-import { GRACE_DAYS, priceFor, priceStage, type Price, type PlanKey } from "@/lib/plans";
+import { GRACE_DAYS, priceFor, priceStage, type Price } from "@/lib/plans";
 
 /**
  * - owner: the superuser, never limited.
@@ -34,9 +34,8 @@ export const graceEnd = (periodEnd: Date) => new Date(periodEnd.getTime() + GRAC
 
 export type BillingState = {
   access: AccessState;
-  plan: PlanKey; // the plan to show: their subscription, else the one matching their track access
   price: Price;
-  subscription: { status: SubscriptionStatus; currentPeriodEnd: Date; graceUntil: Date | null; cancelledAt: Date | null; plan: TrackAccess } | null;
+  subscription: { status: SubscriptionStatus; currentPeriodEnd: Date; graceUntil: Date | null; cancelledAt: Date | null } | null;
   /** Days until access runs out (free period end, period end or grace end), for reminders; null if not applicable. */
   daysLeft: number | null;
 };
@@ -44,16 +43,14 @@ export type BillingState = {
 export async function billingState(userId: string, now = new Date()): Promise<BillingState> {
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
-    select: { role: true, trackAccess: true, freeUntil: true, foundingUntil: true, subscription: { select: { status: true, currentPeriodEnd: true, graceUntil: true, cancelledAt: true, plan: true } } },
+    select: { role: true, freeUntil: true, foundingUntil: true, subscription: { select: { status: true, currentPeriodEnd: true, graceUntil: true, cancelledAt: true } } },
   });
   const sub = user.subscription;
   const access = accessState(user, sub, now);
-  const plan = sub?.plan ?? user.trackAccess;
   const end = access === "active" ? sub!.currentPeriodEnd : access === "grace" ? sub!.graceUntil : access === "free" ? user.freeUntil : null;
   return {
     access,
-    plan,
-    price: priceFor(user, plan, now),
+    price: priceFor(user, now),
     subscription: sub,
     daysLeft: end ? Math.max(0, Math.ceil((end.getTime() - now.getTime()) / 86_400_000)) : null,
   };

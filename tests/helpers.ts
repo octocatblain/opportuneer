@@ -5,6 +5,7 @@ import path from "node:path";
 import { db } from "../src/lib/db";
 import { sha256 } from "../src/lib/auth-crypto";
 import { grantCredits } from "../src/lib/credits";
+import { ownerEmail } from "../src/lib/workspaces";
 
 /** Every test refuses to run against anything but a database whose name ends in _test (scripts/test.ts creates it). */
 export function assertTestDb() {
@@ -18,20 +19,26 @@ const rand = () => randomBytes(4).toString("hex");
 
 export type TestUser = { id: string; email: string; token: string; cookie: string };
 
-/** A user plus a live session; the cookie authenticates HTTP requests as that user. */
-export async function makeUser(label: string, data: { role?: "USER" | "SUPERUSER"; trackAccess?: "JOB" | "PITCH" | "BOTH"; freeUntil?: Date; credits?: number; onboarded?: boolean } = {}): Promise<TestUser> {
+/**
+ * A user plus a live session; the cookie authenticates HTTP requests as that user.
+ * owner: true makes THE owner (SUPERUSER with the SUPERUSER_EMAIL address); method picks how the session signed in
+ * (the owner's workspace needs "google"). Any earlier owner row is removed first, since the email is unique.
+ */
+export async function makeUser(label: string, data: { role?: "USER" | "SUPERUSER"; owner?: boolean; method?: "password" | "google"; freeUntil?: Date; credits?: number; onboarded?: boolean } = {}): Promise<TestUser> {
   assertTestDb();
-  const email = `${label}-${rand()}@test.invalid`;
-  const user = await db.user.create({ data: { email, role: data.role ?? "USER", trackAccess: data.trackAccess ?? "BOTH", freeUntil: data.freeUntil ?? null } });
-  // Regular accounts must finish first-login KYC before the workspace opens; tests skip it unless they ask to test it (onboarded: false).
-  if (data.onboarded !== false && (data.role ?? "USER") === "USER") {
-    const access = data.trackAccess ?? "BOTH";
+  const owner = data.owner === true;
+  const role = owner ? "SUPERUSER" : (data.role ?? "USER");
+  const email = owner ? ownerEmail() : `${label}-${rand()}@test.invalid`;
+  if (owner) await db.user.deleteMany({ where: { email } });
+  const user = await db.user.create({ data: { email, role, freeUntil: data.freeUntil ?? null } });
+  // Members must finish first-login KYC before the workspace opens; tests skip it unless they ask to test it (onboarded: false).
+  if (data.onboarded !== false && role === "USER") {
     const now = new Date();
-    await db.userProfile.create({ data: { userId: user.id, basicsDoneAt: now, resumeText: "x".repeat(200), resumePath: "resumes/test/resume.txt", jobDoneAt: access !== "PITCH" ? now : null, pitchDoneAt: access !== "JOB" ? now : null } });
+    await db.userProfile.create({ data: { userId: user.id, basicsDoneAt: now, resumeText: "x".repeat(200), resumePath: "resumes/test/resume.txt", jobDoneAt: now } });
   }
   if (data.credits) await grantCredits(user.id, data.credits, "grant");
   const token = randomBytes(32).toString("base64url");
-  await db.session.create({ data: { tokenHash: sha256(token), userId: user.id, method: "password", expiresAt: new Date(Date.now() + 3600_000) } });
+  await db.session.create({ data: { tokenHash: sha256(token), userId: user.id, method: data.method ?? (owner ? "google" : "password"), expiresAt: new Date(Date.now() + 3600_000) } });
   return { id: user.id, email, token, cookie: `opp_session=${token}` };
 }
 
@@ -67,7 +74,7 @@ export async function startServer() {
   const up = () => fetch(`${BASE}/login`, { redirect: "manual", signal: AbortSignal.timeout(3000) }).then((r) => r.status < 500, () => false);
   if (await up()) throw new Error(`Something is already listening on port ${PORT}; stop it or set TEST_PORT.`);
   const next = path.join(process.cwd(), "node_modules", "next", "dist", "bin", "next");
-  server = spawn(process.execPath, [next, "dev", "-p", String(PORT)], { env: { ...process.env, SKIP_STARTUP_SCAN: "1", NEXT_DIST_DIR: ".next-test" }, stdio: "ignore" });
+  server = spawn(process.execPath, [next, "dev", "-p", String(PORT)], { env: { ...process.env, NEXT_DIST_DIR: ".next-test" }, stdio: "ignore" });
   const t0 = Date.now();
   while (Date.now() - t0 < 240_000) {
     if (await up()) return;

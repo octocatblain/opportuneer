@@ -206,11 +206,11 @@ export function JobForm({ defaults, returnTo }: { defaults: JobPrefs; returnTo: 
 
 export function PitchForm({ defaults, returnTo, isOwner }: { defaults: PitchPrefs; returnTo: string; isOwner: boolean }) {
   return (
-    <Card title="Your agency and offer (pitch track)">
+    <Card title="Your agency and offer (My Workspace)">
       <form action={savePitchPrefsAction} className="space-y-5 text-sm">
         <input type="hidden" name="returnTo" value={returnTo} />
         <p className={hint}>
-          {isOwner ? "This is the owner profile (Red Star Standard). Other accounts set up their own agency here; they never see this one." : "Pitches and proposals are written for the business you describe here, using your own services and prices."}
+          {isOwner ? "The Red Star Standard offer used by your pitches, proposals and decks. It exists only in My Workspace; members never see it." : "Pitches, proposals and decks are written for the business you describe here, using your own services and prices."}
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="p-name" name="agencyName" text="Agency / business name" required defaultValue={defaults.agencyName} />

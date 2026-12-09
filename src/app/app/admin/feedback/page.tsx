@@ -41,7 +41,7 @@ export default async function AdminFeedback({ searchParams }: { searchParams: Pr
     const p = new URLSearchParams();
     const m = { status, kind, q: q || undefined, ...o };
     for (const [k, v] of Object.entries(m)) if (v) p.set(k, v);
-    return `/admin/feedback${p.size ? `?${p}` : ""}`;
+    return `/app/admin/feedback${p.size ? `?${p}` : ""}`;
   };
   const back = href({});
   const pill = (on: boolean) => `rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${on ? "bg-ink text-white" : "bg-paper text-ink-3 hover:bg-paper-2"}`;
@@ -61,7 +61,7 @@ export default async function AdminFeedback({ searchParams }: { searchParams: Pr
                 </SubmitButton>
               </form>
             )}
-            <Link href="/admin" className="link text-sm font-medium">
+            <Link href="/app/admin" className="link text-sm font-medium">
               Back to admin
             </Link>
           </>
@@ -88,7 +88,7 @@ export default async function AdminFeedback({ searchParams }: { searchParams: Pr
             </Link>
           ))}
         </div>
-        <form action="/admin/feedback" className="flex gap-2">
+        <form action="/app/admin/feedback" className="flex gap-2">
           {status && <input type="hidden" name="status" value={status} />}
           {kind && <input type="hidden" name="kind" value={kind} />}
           <input name="q" defaultValue={q} placeholder="Search message, note, name or email…" aria-label="Search feedback" className={`${input} max-w-md`} />
@@ -96,7 +96,7 @@ export default async function AdminFeedback({ searchParams }: { searchParams: Pr
             Search
           </button>
           {(q || status || kind) && (
-            <Link href="/admin/feedback" className="link self-center text-sm">
+            <Link href="/app/admin/feedback" className="link self-center text-sm">
               Clear
             </Link>
           )}

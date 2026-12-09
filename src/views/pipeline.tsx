@@ -1,30 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { setStageAction } from "@/app/actions";
 import { Flash, PageHeader, ScorePill, Segmented, STAGE_LABEL, TrackBadge } from "@/components/ui";
-import { requireSpace } from "@/lib/auth";
+import { requireWorkspace } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { clientBase, isSpace } from "@/lib/spaces";
-
-export const dynamic = "force-dynamic";
+import { wsBase, type Ws } from "@/lib/workspaces";
 
 const BOARD = ["SHORTLISTED", "DRAFTED", "SENT", "REPLIED", "INTERVIEW", "WON"] as const;
 
-export async function generateMetadata({ searchParams }: { searchParams: Promise<{ track?: string }> }): Promise<Metadata> {
+export async function pipelineMetadata({ searchParams }: { searchParams: Promise<{ track?: string }> }): Promise<Metadata> {
   const { track } = await searchParams;
   return { title: track === "JOB" ? "Pipeline: jobs" : track === "PITCH" ? "Pipeline: pitches" : "Pipeline" };
 }
 
-export default async function Pipeline({ params, searchParams }: { params: Promise<{ space: string }>; searchParams: Promise<{ track?: string; ok?: string; error?: string }> }) {
-  const { space } = await params;
-  if (!isSpace(space)) notFound();
-  const user = await requireSpace(space);
-  const base = clientBase(space);
+/** The applications pipeline. The Public Workspace only ever has job applications; My Workspace adds pitches, with a filter. */
+export async function PipelineView({ ws, searchParams }: { ws: Ws; searchParams: Promise<{ track?: string; ok?: string; error?: string }> }) {
+  const user = await requireWorkspace(ws);
+  const base = wsBase(ws);
   const sp = await searchParams;
-  const duo = space === "duo";
-  // Single-track spaces only ever show their own track.
-  const track = !duo ? (space === "jobs" ? ("JOB" as const) : ("PITCH" as const)) : sp.track === "JOB" || sp.track === "PITCH" ? sp.track : undefined;
+  const duo = ws === "me";
+  const track = !duo ? ("JOB" as const) : sp.track === "JOB" || sp.track === "PITCH" ? sp.track : undefined;
   const opps = await db.opportunity.findMany({
     where: { userId: user.id, stage: { in: [...BOARD] }, ...(track ? { track } : {}) },
     orderBy: [{ updatedAt: "desc" }],
@@ -73,7 +68,7 @@ export default async function Pipeline({ params, searchParams }: { params: Promi
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                         <span className="flex flex-wrap items-center gap-1">
                           <ScorePill score={o.fitScore} />
-                          <TrackBadge track={o.track} />
+                          {duo && <TrackBadge track={o.track} />}
                         </span>
                         {next && (
                           <form action={setStageAction}>

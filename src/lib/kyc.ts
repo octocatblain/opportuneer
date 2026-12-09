@@ -4,10 +4,10 @@
  *  - basics     : who you are (name, phone, location, notice period, links). Used on CVs and letters.
  *  - resume     : the uploaded CV (PDF, DOCX, TXT, MD, HTML). Text is extracted and kept for tailoring.
  *  - jobPrefs   : JOB track targets: titles, industries, pay floors, locations.
- *  - pitchPrefs : PITCH track: the account's OWN agency, offer/packages, client floor and target industries.
+ *  - pitchPrefs : OWNER ONLY (My Workspace): the Red Star Standard offer, packages, client floor and target industries.
  *
- * Saved sections override the app defaults for that account only (see applyUserPrefs). Regular users never see the
- * owner's (superuser's) profile, agency or packages: the Red Star Standard offer belongs to the superuser account.
+ * Saved sections override the app defaults for that account only (see applyUserPrefs). Regular users (Public Workspace)
+ * never see the owner's profile, agency or packages, and their pitchPrefs are ignored even if present.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -17,8 +17,7 @@ import { extraIndustries, extraTitleFamilies, industries as defaultIndustries, t
 import { regionTermsFor } from "@/lib/regions";
 import type { AppConfig } from "@/lib/config";
 import { db } from "@/lib/db";
-import { allowsTrack } from "@/lib/tracks";
-import type { Role, TrackAccess, UserProfile } from "@prisma/client";
+import type { Role, UserProfile } from "@prisma/client";
 
 // ---------------- helpers ----------------
 
@@ -290,7 +289,8 @@ export function applyUserPrefs(base: AppConfig, who: Who, row: Row): AppConfig {
       scoring: { ...c.scoring, lateAiAdopter: p.lateAiAdopters ?? c.scoring.lateAiAdopter },
     };
   }
-  if (row.pitchDoneAt && row.pitchPrefs) {
+  // The agency offer is the owner's (My Workspace). A member account never gets one, even if a value is stored.
+  if (who.role === "SUPERUSER" && row.pitchDoneAt && row.pitchPrefs) {
     const p = row.pitchPrefs as PitchPrefs;
     industries.push(...industriesFrom(p.industryKeys, p.customIndustries));
     const packages = p.packages.map((l) => parsePackageLine(l, p.clientFloorKes)).filter((x): x is Package => !("error" in x));
@@ -321,28 +321,28 @@ export function applyUserPrefs(base: AppConfig, who: Who, row: Row): AppConfig {
 
 // ---------------- onboarding state ----------------
 
-export type Step = "basics" | "resume" | "job" | "pitch";
+export type Step = "basics" | "resume" | "job";
+export const ALL_STEPS: Step[] = ["basics", "resume", "job"];
 
-/** Steps still missing for this account, in the order they are asked. */
-export function missingSteps(access: TrackAccess, row: Pick<UserProfile, "basicsDoneAt" | "jobDoneAt" | "pitchDoneAt" | "resumePath"> | null): Step[] {
+/** Steps a Public Workspace member still has to finish, in the order they are asked. */
+export function missingSteps(row: Pick<UserProfile, "basicsDoneAt" | "jobDoneAt" | "resumePath"> | null): Step[] {
   const out: Step[] = [];
   if (!row?.basicsDoneAt) out.push("basics");
-  if (allowsTrack(access, "JOB") && !row?.resumePath) out.push("resume");
-  if (allowsTrack(access, "JOB") && !row?.jobDoneAt) out.push("job");
-  if (allowsTrack(access, "PITCH") && !row?.pitchDoneAt) out.push("pitch");
+  if (!row?.resumePath) out.push("resume");
+  if (!row?.jobDoneAt) out.push("job");
   return out;
 }
 
 export const getProfile = (userId: string) => db.userProfile.findUnique({ where: { userId } });
 
-/** Regular users must finish every step for their tracks before using the workspace; the owner is never forced. */
-type KycFlags = Pick<UserProfile, "basicsDoneAt" | "jobDoneAt" | "pitchDoneAt" | "resumePath">;
-export const KYC_FLAGS = { basicsDoneAt: true, jobDoneAt: true, pitchDoneAt: true, resumePath: true } as const;
+/** Members must finish every step before using the Public Workspace; administrators are never forced. */
+type KycFlags = Pick<UserProfile, "basicsDoneAt" | "jobDoneAt" | "resumePath">;
+export const KYC_FLAGS = { basicsDoneAt: true, jobDoneAt: true, resumePath: true } as const;
 
 /** Uses the flags already loaded with the session (user.kyc) when present, so navigating costs no extra query. */
-export async function onboardingSteps(user: { id: string; role: Role; trackAccess: TrackAccess; kyc?: KycFlags | null }): Promise<Step[]> {
+export async function onboardingSteps(user: { id: string; role: Role; kyc?: KycFlags | null }): Promise<Step[]> {
   if (user.role === "SUPERUSER") return [];
-  return missingSteps(user.trackAccess, "kyc" in user ? (user.kyc ?? null) : await getProfile(user.id));
+  return missingSteps("kyc" in user ? (user.kyc ?? null) : await getProfile(user.id));
 }
 
 // ---------------- saving ----------------

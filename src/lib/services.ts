@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs/promises";
 import { Prisma, type Opportunity, type Company, type Track } from "@prisma/client";
-import { allowsTrack } from "@/lib/tracks";
+import { isOwnerAccount } from "@/lib/workspaces";
 import { withCredits } from "@/lib/credits";
 import { cfg, loadConfig, runForUser } from "@/lib/config";
 import { getProfile } from "@/lib/kyc";
@@ -45,10 +45,14 @@ const slug = (s: string) =>
 
 const FOLLOW_UP_DAYS = { JOB: 6, PITCH: 4 } as const;
 
-/** Server-side gate: the account must be allowed to use this track. */
+/**
+ * Server-side gate. Every account may use the job track; the pitch track (companies research, pitches, decks) belongs to
+ * My Workspace and only the owner account may use it, whatever screen or request the call came from.
+ */
 export async function assertTrack(userId: string, track: Track) {
-  const u = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { trackAccess: true } });
-  if (!allowsTrack(u.trackAccess, track)) throw new Error(`Your account doesn't include the ${track === "JOB" ? "job search" : "pitching"} track.`);
+  if (track === "JOB") return;
+  const u = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, email: true } });
+  if (!isOwnerAccount(u)) throw new Error("Pitching is not part of this workspace.");
 }
 
 export async function log(opportunityId: string, type: string, message: string) {
@@ -117,6 +121,7 @@ export function researchCompanyById(userId: string, id: string, extraText = "") 
 }
 
 async function researchCompanyByIdRunImpl(userId: string, id: string, extraText = "") {
+  await assertTrack(userId, "PITCH");
   await loadConfig();
   requireAI();
   const c = await db.company.findFirstOrThrow({ where: { id, userId } });

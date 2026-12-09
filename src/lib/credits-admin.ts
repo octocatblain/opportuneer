@@ -31,14 +31,11 @@ export function ledgerWhere(f: LedgerFilter): Prisma.CreditLedgerWhereInput {
   };
 }
 
-export type Audience = "all" | "paying" | "free" | "JOB" | "PITCH" | "BOTH";
+export type Audience = "all" | "paying" | "free";
 export const AUDIENCE_LABEL: Record<Audience, string> = {
   all: "Every client account",
   paying: "Accounts with an active plan",
   free: "Accounts in their free period",
-  JOB: "Jobs-only accounts",
-  PITCH: "Pitches-only accounts",
-  BOTH: "Duo accounts",
 };
 
 /** The client accounts in an audience (never the owner). */
@@ -47,7 +44,6 @@ export function audienceWhere(a: Audience): Prisma.UserWhereInput {
   const base: Prisma.UserWhereInput = { role: "USER" };
   if (a === "paying") return { ...base, subscription: { status: { in: ["ACTIVE", "CANCELLED", "GRACE"] }, currentPeriodEnd: { gt: now } } };
   if (a === "free") return { ...base, freeUntil: { gt: now } };
-  if (a === "JOB" || a === "PITCH" || a === "BOTH") return { ...base, trackAccess: a };
   return base;
 }
 

@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { BasicsForm, JobForm, PitchForm, ResumeForm } from "@/components/kyc-forms";
 import { Chip, Flash } from "@/components/ui";
-import { currentSession, isSuper, requireSpace } from "@/lib/auth";
+import { currentSession, isSuper, requireWorkspace } from "@/lib/auth";
 import { loadConfig } from "@/lib/config";
 import { formDefaults, getProfile } from "@/lib/kyc";
-import { isSpace, spaceAllowsTrack } from "@/lib/spaces";
+import { wsBase, type Ws } from "@/lib/workspaces";
 
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Profile" };
+export const profileMetadata: Metadata = { title: "Profile" };
 
 const initials = (name: string) =>
   name
@@ -21,20 +20,21 @@ const initials = (name: string) =>
 const href = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
 const bare = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 
-/** Per-track profile settings: the same forms as first-login onboarding, editable at any time. */
-export default async function ProfilePage({ params, searchParams }: { params: Promise<{ space: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const { space } = await params;
-  if (!isSpace(space)) notFound();
-  await requireSpace(space);
+/**
+ * Profile settings: the same forms as first-login onboarding, editable at any time. The agency offer (used by pitches and
+ * decks) exists only in My Workspace.
+ */
+export async function ProfileView({ ws, searchParams }: { ws: Ws; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  await requireWorkspace(ws);
   const me = await currentSession();
   if (!me) redirect("/login");
   const sp = await searchParams;
   const row = await getProfile(me.user.id);
   const base = await loadConfig();
   const d = formDefaults(base, me.user, row);
-  const here = `/client/${space}/profile`;
-  const job = spaceAllowsTrack(space, "JOB");
-  const pitch = spaceAllowsTrack(space, "PITCH");
+  const here = `${wsBase(ws)}/profile`;
+  const job = true;
+  const pitch = ws === "me";
 
   const b = d.basics;
   const links = [b.linkedin, b.github, b.portfolio].filter(Boolean).map((u) => ({ url: u as string, label: bare(u as string) }));

@@ -2,6 +2,21 @@
 
 Blain's strategic job search and Red Star Standard client pipeline. It runs locally at **http://localhost:3000**.
 
+## Two workspaces
+
+One sign-in (`/login`), two workspaces that never share screens:
+
+| Workspace | URL | Who | What |
+| --- | --- | --- | --- |
+| **My Workspace** | `/me` | Only the owner, signed in **with Google** | Jobs (scan, score, apply) and Pitching for Red Star Standard: companies, pitch emails, proposals and **pitch decks** (`/me/decks`: AI draft, slide editor, presenter view, 16:9 PDF export). |
+| **Public Workspace** | `/app` | Members | Job board, applications pipeline, profile, usage and settings. No pitch features. |
+| **Public Workspace admin** | `/app/admin` | Administrators (the owner included) | Accounts, waitlist and invites, credits, feedback, analytics, configuration. |
+
+- The owner is the SUPERUSER whose email is `SUPERUSER_EMAIL`. Signing in with Google as the owner opens the **workspace chooser** (`/choose`). Everyone else goes straight to their workspace.
+- `/me`, `/choose`, deck PDFs and every pitch action answer **404** to anyone else (members, other administrators, and the owner signed in with a password), so My Workspace does not reveal that it exists.
+- **Resume where you left off**: the last workspace page is saved on the account. On the next sign-in, members and administrators go back to it if it is newer than `auth.resumeDays` days (App configuration; default 7, 0 turns it off). The owner always gets the chooser, which offers a "continue where you left off" link.
+- Old URLs (`/client/...`, `/admin/...`) redirect to the new ones.
+
 ## What it does
 
 - **Scans job boards**:
@@ -26,7 +41,7 @@ Blain's strategic job search and Red Star Standard client pipeline. It runs loca
    - DeepSeek: `DEEPSEEK_MODEL` defaults to `deepseek-flash`; set `DEEPSEEK_PREMIUM_MODEL` (e.g. `deepseek-v4-pro`) for CVs, cover letters, pitches and proposals. DeepSeek processes data on servers in China.
    - Claude, OpenAI and DeepSeek keys are paid (prepaid credit): get them at https://console.anthropic.com (Settings → API Keys), https://platform.openai.com (API keys) and https://platform.deepseek.com (API keys), and set a monthly spend limit in each console.
    - `ANTHROPIC_MODEL` defaults to Claude Sonnet. Set `ANTHROPIC_PREMIUM_MODEL` (e.g. `claude-opus-5-5`) to use a stronger model only for CVs, cover letters, pitches and proposals.
-   - `AI_DAILY_PAID_CALL_LIMIT` (default 60) caps Claude + OpenAI + DeepSeek calls per day across the app and the daily scan; App configuration shows today's count.
+   - `AI_DAILY_PAID_CALL_LIMIT` (default 60) caps Claude + OpenAI + DeepSeek calls per day across the app; App configuration shows today's count.
    - Every AI call is logged with its tokens and real cost (model prices are in App configuration, section "ai", along with an optional monthly budget per provider).
 
 ## Credits and payments
@@ -41,14 +56,6 @@ Blain's strategic job search and Red Star Standard client pipeline. It runs loca
 3. Run `npm install`, then `npm run db:setup`, then `npm run dev`. Open http://localhost:3000.
 4. Gmail: in Google Cloud Console → Credentials → your OAuth client, add the redirect URI `http://localhost:3000/api/auth/callback/google`. Then go to Settings → Connect Gmail.
 
-## Daily scan (optional)
-
-Scheduled as the Windows task "Opportuneer scan", which runs every day at 08:00. To recreate it, run this in PowerShell:
-
-```powershell
-schtasks /Create /F /SC DAILY /ST 08:00 /TN "Opportuneer scan" /TR "cmd /c cd /d C:\home\apps\opportuneer && npm run scan >> storage\scan.log 2>&1"
-```
-
 ## Changing targets
 
 Edit `src/config/profile.ts` to change job titles, industries, pay floors, the exchange rate, locations, packages and prices.
@@ -58,19 +65,19 @@ Edit `src/config/profile.ts` to change job titles, industries, pay floors, the e
 - Job boards ask for attribution: every job links back to its original post. Remotive asks for no more than 4 calls a day.
 - Generated files are saved in `storage/`. Cover letters are also copied to `C:/home/personal/cover-letters`.
 
-## Scan on startup
+## Scanning
 
-Starting the app (`npm run dev` or `npm start`) also runs a scan in the background, unless the last scan was less than 3 hours ago (see `src/instrumentation-node.ts`). Set `SKIP_STARTUP_SCAN=1` in `.env` to turn this off.
+Scans never run automatically: not on startup, not on login, not on a schedule. They run only when a user presses the Scan button (or you run `npm run scan` by hand).
 
-While any scan is running (from the Scan button, on startup, or the 08:00 task), the app shows a full-screen overlay and blocks other actions until it finishes. Then the page refreshes with the new jobs. A scan that hasn't finished after 30 minutes is treated as crashed, so the overlay can't stay stuck.
+While a scan is running, the app shows a full-screen overlay and blocks other actions until it finishes. Then the page refreshes with the new jobs. A scan that hasn't finished after 30 minutes is treated as crashed, so the overlay can't stay stuck.
 
 ## Pilot operations
 
-**Inviting a cohort** (`/admin/waitlist`): add the people as Google test users first (the page lists their emails), then press *Invite cohort A* (30 Nov) or *B* (7 Dec). That creates one single-use link per waiting person (stored only as a hash, valid 7 days, works only for their email), marks them invited, and downloads the links as a CSV. Links are shown once; use *Get new link* on `/admin` if one is lost. Nothing is emailed: send each link yourself.
+**Inviting a cohort** (`/app/admin/waitlist`): add the people as Google test users first (the page lists their emails), then press *Invite cohort A* (30 Nov) or *B* (7 Dec). That creates one single-use link per waiting person (stored only as a hash, valid 7 days, works only for their email), marks them invited, and downloads the links as a CSV. Links are shown once; use *Get new link* on `/app/admin` if one is lost. Nothing is emailed: send each link yourself.
 
-**Spend guards** (config section `credits`, `/admin/config`): 30 AI actions per user per day, 8 per minute, monthly per-track caps, and a monthly kill-switch on estimated provider cost: at KES 6,000 the alert shows on `/admin` and free-trial (cohort A) AI use pauses; at KES 8,000 AI pauses for everyone except the owner account.
+**Spend guards** (config section `credits`, `/app/admin/config`): 30 AI actions per user per day, 8 per minute, monthly per-track caps, and a monthly kill-switch on estimated provider cost: at KES 6,000 the alert shows on `/app/admin` and free-trial (cohort A) AI use pauses; at KES 8,000 AI pauses for everyone except the owner account.
 
-**Tests**: `npm test`. It creates a separate `<db>_test` database, applies the migrations, starts its own server on port 3199 (build folder `.next-test`) and never touches the real data. It covers user-to-user isolation, invites, credits and caps, and delete-my-data.
+**Tests**: `npm test`. It creates a separate `<db>_test` database, applies the migrations, starts its own server on port 3199 (build folder `.next-test`) and never touches the real data. It covers user-to-user isolation, the workspace split (My Workspace is a 404 for everyone but the owner's Google session; landing and resume rules), invites, credits and caps, and delete-my-data.
 
 **Secrets**: `npm run check:secrets` fails if a key is tracked by git or sits in its history. Keep `.env` and the Google client JSON (`~/.secrets/opportuneer/`) out of zips and screenshots. Set `PRIVACY_EMAIL` in `.env` to show a contact address on `/privacy`.
 

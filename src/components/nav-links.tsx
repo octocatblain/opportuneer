@@ -10,13 +10,15 @@ import type { ReactNode } from "react";
 import { logoutAction } from "@/app/auth-actions";
 import { BrandMark, Wordmark } from "@/components/brand-mark";
 import { btnSignal, input } from "@/components/ui";
-import { clientBase, isSpace, SPACES, SPACE_LABEL, spaceAllowsTrack, type Space } from "@/lib/spaces";
+import { ADMIN, APP, CHOOSE, inAdmin as isAdminPath, inMe, ME } from "@/lib/workspaces";
 
 const ICONS: Record<string, string> = {
   today: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
   pipeline: "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z",
   jobs: "M3 8h18v12H3zM8 8V5h8v3M3 13h18",
   companies: "M4 21V5l8-2v18M12 9l8 2v10M8 9h1M8 13h1M8 17h1M16 15h1M16 18h1",
+  decks: "M3 4h18v12H3zM12 16v4M8 20h8M7 12l3-3 2 2 4-4",
+  switch: "M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7",
   profile: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1",
   settings: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
   accounts: "M16 20v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM21 20v-1a4 4 0 00-3-3.9M16 4.1a3.5 3.5 0 010 6.8",
@@ -41,11 +43,14 @@ function Icon({ name, className = "h-[18px] w-[18px]" }: { name: string; classNa
 type Item = { href: string; label: string; icon: string; exact?: boolean; badge?: number };
 
 /**
- * The signed-in app frame: a flat full-height sidebar (brand, role switcher for the superuser, section links, the
- * account card), a top bar with search, and the page content. Admin and client areas share the frame
- * but show their own links.
+ * The signed-in app frame: a flat full-height sidebar (brand, the owner's workspace switcher, section links, the account
+ * card), a top bar with search, and the page content. Each area shows only its own links:
+ *  - My Workspace (/me): the owner's jobs and pitching (companies, decks).
+ *  - Public Workspace (/app): members' job board, pipeline, profile, usage, settings.
+ *  - Public Workspace admin (/app/admin): accounts and the public features.
+ * Members never see a link to My Workspace; the switcher exists only in the owner's Google session.
  */
-export function AppShell({ children, admin = false, ownSpace = "duo", name, email, locked = false, feedbackNew = 0, importCost = 0 }: { children: ReactNode; admin?: boolean; ownSpace?: Space; name: string; email: string; locked?: boolean; feedbackNew?: number; importCost?: number }) {
+export function AppShell({ children, admin = false, owner = false, name, email, locked = false, feedbackNew = 0, importCost = 0 }: { children: ReactNode; admin?: boolean; owner?: boolean; name: string; email: string; locked?: boolean; feedbackNew?: number; importCost?: number }) {
   const path = usePathname();
   // Highlight the clicked item at once; the page itself follows when the server responds.
   const [pending, setPending] = useState<string | null>(null);
@@ -63,7 +68,7 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
   };
   // Collapsible sidebar: the user's choice is remembered, but opening a job in detail folds it away to give the page room.
   const [collapsed, setCollapsed] = useState(false);
-  const inDetail = /\/opportunities\/[^/]+/.test(path);
+  const inDetail = /\/(opportunities|decks)\/[^/]+/.test(path);
   useEffect(() => {
     if (inDetail) setCollapsed(true);
     else setCollapsed(localStorage.getItem("opp_sidebar") === "collapsed");
@@ -73,33 +78,42 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
     setCollapsed(next);
     if (!inDetail) localStorage.setItem("opp_sidebar", next ? "collapsed" : "open");
   };
-  const inAdmin = path === "/admin" || path.startsWith("/admin/");
-  const seg = path.split("/")[2];
-  const space: Space = path.startsWith("/client/") && isSpace(seg) ? seg : ownSpace;
-  const base = clientBase(space);
-  const showJobs = spaceAllowsTrack(space, "JOB");
-  const showPitches = spaceAllowsTrack(space, "PITCH");
-  const adminMode = admin && inAdmin;
+  // Which area this page belongs to. Members are always in the Public Workspace; administrators in its admin area unless
+  // the owner is in My Workspace or on the chooser.
+  const area: "me" | "app" | "admin" | "choose" = owner && inMe(path) ? "me" : admin && isAdminPath(path) ? "admin" : owner && path === CHOOSE ? "choose" : admin ? (owner ? "choose" : "admin") : "app";
+  const base = area === "me" ? ME : APP;
+  const showJobs = area === "me" || area === "app";
+  const adminMode = area === "admin" || area === "choose";
 
-  const clientItems: Item[] = [
-    { href: base, label: "Dashboard", icon: "today", exact: true },
-    { href: `${base}/pipeline`, label: "Pipeline", icon: "pipeline" },
-    ...(showJobs ? [{ href: `${base}/jobs`, label: "Jobs", icon: "jobs" }] : []),
-    ...(showPitches ? [{ href: `${base}/companies`, label: "Companies", icon: "companies" }] : []),
-    { href: `${base}/profile`, label: "Profile", icon: "profile" },
-    { href: `${base}/usage`, label: "Usage", icon: "credits" },
-    { href: `${base}/settings`, label: "Settings", icon: "settings" },
+  const meItems: Item[] = [
+    { href: ME, label: "Dashboard", icon: "today", exact: true },
+    { href: `${ME}/pipeline`, label: "Pipeline", icon: "pipeline" },
+    { href: `${ME}/jobs`, label: "Jobs", icon: "jobs" },
+    { href: `${ME}/companies`, label: "Companies", icon: "companies" },
+    { href: `${ME}/decks`, label: "Pitch decks", icon: "decks" },
+    { href: `${ME}/profile`, label: "Profile and offer", icon: "profile" },
+    { href: `${ME}/settings`, label: "Settings", icon: "settings" },
+  ];
+  const appItems: Item[] = [
+    { href: APP, label: "Dashboard", icon: "today", exact: true },
+    { href: `${APP}/pipeline`, label: "Pipeline", icon: "pipeline" },
+    { href: `${APP}/jobs`, label: "Jobs", icon: "jobs" },
+    { href: `${APP}/profile`, label: "Profile", icon: "profile" },
+    { href: `${APP}/usage`, label: "Usage", icon: "credits" },
+    { href: `${APP}/settings`, label: "Settings", icon: "settings" },
   ];
   const adminItems: Item[] = [
-    { href: "/admin", label: "Accounts", icon: "accounts", exact: true },
-    { href: "/admin/waitlist", label: "Waitlist", icon: "waitlist" },
-    { href: "/admin/credits", label: "Credits", icon: "credits" },
-    { href: "/admin/feedback", label: "Feedback", icon: "feedback", badge: feedbackNew },
-    { href: "/admin/analytics", label: "Analytics", icon: "analytics" },
-    { href: "/admin/config", label: "Configuration", icon: "config" },
+    { href: ADMIN, label: "Accounts", icon: "accounts", exact: true },
+    { href: `${ADMIN}/waitlist`, label: "Waitlist", icon: "waitlist" },
+    { href: `${ADMIN}/credits`, label: "Credits", icon: "credits" },
+    { href: `${ADMIN}/feedback`, label: "Feedback", icon: "feedback", badge: feedbackNew },
+    { href: `${ADMIN}/analytics`, label: "Analytics", icon: "analytics" },
+    { href: `${ADMIN}/config`, label: "Configuration", icon: "config" },
   ];
   // Until first-login setup is finished the account has no menu: only the onboarding page is open.
-  const items = locked ? [] : adminMode ? adminItems : clientItems;
+  const items = locked || area === "choose" ? [] : area === "me" ? meItems : area === "admin" ? adminItems : appItems;
+  const home = locked ? "/onboarding" : area === "me" ? ME : area === "admin" ? ADMIN : area === "choose" ? CHOOSE : APP;
+  const areaLabel = area === "me" ? "My Workspace" : area === "admin" ? "Public Workspace · admin" : area === "choose" ? "Choose a workspace" : "Workspace";
   const on = (i: Item) => (pending ? i.href === pending : i.exact ? path === i.href : path === i.href || path.startsWith(`${i.href}/`));
   const initials =
     (name || email)
@@ -108,13 +122,16 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
       .slice(0, 2)
       .map((w) => w[0]?.toUpperCase())
       .join("") || "?";
-  const roles = [{ href: "/admin", label: "Admin", on: inAdmin }, ...SPACES.map((s) => ({ href: clientBase(s), label: s === "duo" ? "Duo" : SPACE_LABEL[s], on: !inAdmin && space === s }))];
+  const switcher = [
+    { href: ME, label: "My Workspace", on: area === "me" },
+    { href: ADMIN, label: "Public", on: area === "admin" },
+  ];
 
   return (
     <div className="flex min-h-screen">
       <aside data-app-shell className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-y-auto overflow-x-hidden border-r border-rule bg-white p-4 transition-[width] duration-200 lg:flex ${collapsed ? "w-[72px]" : "w-64"}`}>
         <div className={`mb-5 flex items-center ${collapsed ? "flex-col gap-3" : "justify-between"}`}>
-          <Link href={locked ? "/onboarding" : adminMode ? "/admin" : base} title="Home" className="inline-flex items-center gap-2 py-1.5 text-sm font-semibold text-ink">
+          <Link href={home} title="Home" className="inline-flex items-center gap-2 py-1.5 text-sm font-semibold text-ink">
             <BrandMark size={32} tile={false} />
             {!collapsed && <Wordmark tone="light" />}
           </Link>
@@ -125,11 +142,16 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
           </button>
         </div>
 
-        {admin && !collapsed && (
+        {owner && !collapsed && (
           <div className="mb-5">
-            <div className="mb-2 px-2 text-xs font-medium uppercase tracking-wide text-mist">Switch role</div>
-            <div role="group" aria-label="Switch role" className="grid grid-cols-2 gap-1 rounded-md bg-paper p-1 text-xs">
-              {roles.map((r) => (
+            <div className="mb-2 flex items-center justify-between px-2 text-xs font-medium uppercase tracking-wide text-mist">
+              Workspace
+              <Link href={CHOOSE} className="normal-case tracking-normal text-muted hover:text-ink">
+                Chooser
+              </Link>
+            </div>
+            <div role="group" aria-label="Switch workspace" className="grid grid-cols-2 gap-1 rounded-md bg-paper p-1 text-xs">
+              {switcher.map((r) => (
                 <Link
                   key={r.href}
                   href={r.href}
@@ -174,7 +196,7 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
             <span title={name || email} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-signal-dark text-sm font-semibold text-white">{initials}</span>
             <div className={`min-w-0 flex-1 leading-tight ${collapsed ? "hidden" : ""}`}>
               <div className="truncate text-sm font-medium">{name || email}</div>
-              <div className="truncate text-xs text-muted">{admin ? "Administrator" : SPACE_LABEL[ownSpace]}</div>
+              <div className="truncate text-xs text-muted">{owner ? "Owner" : admin ? "Administrator" : "Member"}</div>
             </div>
             <form action={logoutAction}>
               <button type="submit" title="Sign out" aria-label="Sign out" className="grid h-8 w-8 place-items-center rounded text-muted hover:bg-paper hover:text-ink">
@@ -188,7 +210,7 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
       <div className="flex min-w-0 flex-1 flex-col">
         <header data-app-shell className="sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-rule bg-white px-4 py-3 lg:px-8">
           {/* Small screens: brand and the same links as the sidebar, scrollable. */}
-          <Link href={locked ? "/onboarding" : adminMode ? "/admin" : base} className="inline-flex items-center gap-2 py-1.5 text-sm font-semibold text-ink lg:hidden">
+          <Link href={home} className="inline-flex items-center gap-2 py-1.5 text-sm font-semibold text-ink lg:hidden">
             <BrandMark size={26} tile={false} />
             <Wordmark tone="light" />
           </Link>
@@ -202,12 +224,12 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
               <input name="q" placeholder="Search jobs by title or company" aria-label="Search jobs" className={`${input} !border-transparent !bg-paper pl-9`} />
             </form>
           ) : (
-            <div className="hidden flex-1 px-2 text-sm text-muted sm:block">{adminMode ? "Administrator console" : `${SPACE_LABEL[space]} workspace`}</div>
+            <div className="hidden flex-1 px-2 text-sm text-muted sm:block">{areaLabel}</div>
           )}
           <div className="ml-auto flex items-center gap-3 text-sm">
             <FeedbackButton name={name} email={email} />
             <ThemeToggle />
-            {admin && <span className="hidden rounded-md bg-amber-soft px-2.5 py-1 text-xs font-medium text-warn-ink md:inline">{inAdmin ? "Viewing as Admin" : `Viewing as ${SPACE_LABEL[space].split(" ")[0]}`}</span>}
+            {owner && area !== "choose" && <span className={`hidden rounded-md px-2.5 py-1 text-xs font-medium md:inline ${area === "me" ? "bg-ink text-white" : "bg-amber-soft text-warn-ink"}`}>{area === "me" ? "My Workspace" : "Public Workspace"}</span>}
             <span className="hidden text-right leading-tight md:block">
               <span className="block text-sm font-medium">{name || email}</span>
               <span className="block text-xs text-muted">{email}</span>
@@ -219,9 +241,9 @@ export function AppShell({ children, admin = false, ownSpace = "duo", name, emai
                 {i.label}
               </Link>
             ))}
-            {admin && (
-              <Link href={inAdmin ? base : "/admin"} className="whitespace-nowrap rounded-md px-3 py-1.5 font-medium text-signal-dark">
-                {inAdmin ? "Open workspace" : "Admin"}
+            {owner && (
+              <Link href={area === "me" ? ADMIN : ME} className="whitespace-nowrap rounded-md px-3 py-1.5 font-medium text-signal-dark">
+                {area === "me" ? "Public Workspace" : "My Workspace"}
               </Link>
             )}
           </nav>

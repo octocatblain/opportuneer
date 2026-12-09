@@ -7,7 +7,6 @@
  */
 import { db } from "@/lib/db";
 import { INVITE_DAYS, newInviteToken, normalizeEmail, sha256 } from "@/lib/auth-crypto";
-import { accessFromWaitlist } from "@/lib/tracks";
 
 export type Cohort = "A" | "B";
 export const isCohort = (v: unknown): v is Cohort => v === "A" || v === "B";
@@ -37,7 +36,7 @@ export async function inviteCohort(cohort: Cohort, invitedById: string, origin: 
     const token = newInviteToken();
     const expiresAt = new Date(Date.now() + INVITE_DAYS * 86_400_000);
     await db.$transaction([
-      db.invite.create({ data: { email, trackAccess: accessFromWaitlist(e.trackInterest), invitedById, waitlistEntryId: e.id, tokenHash: sha256(token), expiresAt } }),
+      db.invite.create({ data: { email, invitedById, waitlistEntryId: e.id, tokenHash: sha256(token), expiresAt } }),
       db.waitlistEntry.update({
         where: { id: e.id },
         data: { status: "INVITED", invitedAt: new Date(), freeUntil: e.freeUntil ?? COHORT_DATES[cohort].freeUntil, foundingUntil: e.foundingUntil ?? COHORT_DATES[cohort].foundingUntil },

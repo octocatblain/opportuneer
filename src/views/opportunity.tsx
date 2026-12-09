@@ -10,18 +10,17 @@ import {
   saveDocAction,
   updateOpportunityAction,
 } from "@/app/actions";
+import { createDeckAction } from "@/app/pitch-actions";
 import { SourceLabel } from "@/components/brand-icons";
 import { StageSelect } from "@/components/stage-select";
 import { SubmitButton } from "@/components/submit-button";
-import { Breakdown, btn, btnGhost, btnSignal, Card, CostTag, Flash, input, ReadOnlyNotice, ScoreHeadline, ScorePill, TrackBadge } from "@/components/ui";
+import { Breakdown, btn, btnGhost, btnSignal, Card, CostTag, Flash, input, ScoreHeadline, ScorePill, TrackBadge } from "@/components/ui";
 import { actionCosts } from "@/lib/credits";
-import { canView, getUser, requireSpace } from "@/lib/auth";
-import { clientBase, isSpace, spaceAllowsTrack } from "@/lib/spaces";
+import { getUser, requireWorkspace } from "@/lib/auth";
+import { wsBase, type Ws } from "@/lib/workspaces";
 import { db } from "@/lib/db";
 import { gmailAccount } from "@/lib/gmail";
 import { shouldMentionCompany, type JobFit } from "@/lib/scoring";
-
-export const dynamic = "force-dynamic";
 
 const META = "inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-[var(--shadow-card)]";
 function MetaIcon({ d }: { d: string }) {
@@ -41,27 +40,31 @@ const DOC_LABEL: Record<string, string> = {
   FOLLOW_UP: "Follow-up email",
 };
 
-export async function generateMetadata({ params }: { params: Promise<{ space: string; id: string }> }): Promise<Metadata> {
+export async function opportunityMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const viewer = await getUser();
   const o = viewer ? await db.opportunity.findUnique({ where: { id }, select: { title: true, userId: true, company: { select: { name: true } } } }) : null;
-  if (!o || !viewer || !canView(viewer, o.userId)) return { title: "Not found" };
+  if (!o || !viewer || o.userId !== viewer.id) return { title: "Not found" };
   return { title: o.company?.name ? `${o.title} at ${o.company.name}` : o.title };
 }
 
-export default async function OpportunityPage({ params, searchParams }: { params: Promise<{ space: string; id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const { space, id } = await params;
-  if (!isSpace(space)) notFound();
-  const viewer = await requireSpace(space);
+/**
+ * One job (both workspaces) or one Red Star Standard pitch (My Workspace only). Only the account's own records open here:
+ * the administrator reads members' records from the admin area, never through a workspace.
+ */
+export async function OpportunityView({ ws, params, searchParams }: { ws: Ws; params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const { id } = await params;
+  const viewer = await requireWorkspace(ws);
   const costs = await actionCosts(viewer.id);
-  const base = clientBase(space);
+  const base = wsBase(ws);
+  const mine = ws === "me";
   const sp = await searchParams;
   const o = await db.opportunity.findUnique({
     where: { id },
-    include: { user: { select: { email: true } }, company: true, documents: { orderBy: { createdAt: "desc" } }, activities: { orderBy: { createdAt: "desc" }, take: 30 } },
+    include: { company: { include: { decks: { where: { userId: viewer.id }, orderBy: { updatedAt: "desc" }, take: 5 } } } , documents: { orderBy: { createdAt: "desc" } }, activities: { orderBy: { createdAt: "desc" }, take: 30 } },
   });
-  if (!o || !canView(viewer, o.userId) || !spaceAllowsTrack(space, o.track)) notFound();
-  const readOnly = o.userId !== viewer.id;
+  if (!o || o.userId !== viewer.id || (!mine && o.track !== "JOB")) notFound();
+  const readOnly = false;
   const gmail = await gmailAccount(viewer.id);
   const fit = o.fitBreakdown as JobFit | null;
   const isJob = o.track === "JOB";
@@ -72,7 +75,6 @@ export default async function OpportunityPage({ params, searchParams }: { params
 
   return (
     <fieldset disabled={readOnly} className="min-w-0 space-y-4 border-0 p-0">
-      {readOnly && <ReadOnlyNotice owner={o.user.email} />}
       <Flash ok={sp.ok} error={sp.error} />
       <Link href={`${base}/${isJob ? "jobs" : "companies"}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
         <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -85,15 +87,21 @@ export default async function OpportunityPage({ params, searchParams }: { params
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="page-title">{o.title}</h1>
             <ScorePill score={o.fitScore} />
-            <TrackBadge track={o.track} />
+            {mine && <TrackBadge track={o.track} />}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-medium text-ink-3">
-            {o.company && (
-              <Link href={`${base}/companies/${o.company.id}`} className={`${META} text-ink hover:text-signal-dark`}>
-                <MetaIcon d="M4 21V5l8-2v18M12 9l8 2v10M8 9h1M8 13h1M8 17h1" />
-                {o.company.name}
-              </Link>
-            )}
+            {o.company &&
+              (mine ? (
+                <Link href={`${base}/companies/${o.company.id}`} className={`${META} text-ink hover:text-signal-dark`}>
+                  <MetaIcon d="M4 21V5l8-2v18M12 9l8 2v10M8 9h1M8 13h1M8 17h1" />
+                  {o.company.name}
+                </Link>
+              ) : (
+                <span className={`${META} text-ink`}>
+                  <MetaIcon d="M4 21V5l8-2v18M12 9l8 2v10M8 9h1M8 13h1M8 17h1" />
+                  {o.company.name}
+                </span>
+              ))}
             {o.location && (
               <span className={META}>
                 <MetaIcon d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11zM12 12a2 2 0 100-4 2 2 0 000 4z" />
@@ -171,7 +179,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 </form>
               )}
             </div>
-            {isJob && (
+            {isJob && mine && (
               <p className="mt-4 flex items-start gap-2 rounded-md bg-paper px-3 py-2.5 text-xs leading-snug text-ink-3">
                 <MetaIcon d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 8h.01M11 12h1v4h1" />
                 <span>
@@ -192,6 +200,41 @@ export default async function OpportunityPage({ params, searchParams }: { params
               </p>
             )}
           </Card>
+
+          {!isJob && o.company && (
+            <Card
+              title="Pitch decks"
+              actions={
+                <Link href={`${base}/decks?company=${o.company.id}`} className="text-sm link">
+                  All decks for {o.company.name}
+                </Link>
+              }
+            >
+              {o.company.decks.length > 0 ? (
+                <ul className="mb-3 divide-y divide-rule text-sm">
+                  {o.company.decks.map((d) => (
+                    <li key={d.id} className="flex items-center justify-between gap-3 py-2">
+                      <Link href={`${base}/decks/${d.id}`} className="truncate font-medium hover:underline">
+                        {d.title}
+                      </Link>
+                      <span className="shrink-0 text-xs text-muted">updated {d.updatedAt.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mb-3 text-sm text-muted">Turn the research{o.documents.length ? ", pitch email and proposal" : ""} into a slide deck for the meeting.</p>
+              )}
+              <form action={createDeckAction}>
+                <input type="hidden" name="companyId" value={o.company.id} />
+                <input type="hidden" name="mode" value="ai" />
+                <input type="hidden" name="back" value={`${base}/opportunities/${o.id}`} />
+                <SubmitButton className={btnGhost} pending="Drafting the deck… (1–2 min)" blocking={{ title: "Drafting your pitch deck…", detail: "Building the slides from the research and the pitch. This usually takes 1 to 2 minutes." }}>
+                  Draft a pitch deck with AI
+                  <CostTag n={costs.deck} />
+                </SubmitButton>
+              </form>
+            </Card>
+          )}
 
           {latest.map((d) => (
             <Card
@@ -293,10 +336,14 @@ export default async function OpportunityPage({ params, searchParams }: { params
           {o.company && (
             <Card index={4} title="Company">
               <div className="flex items-center justify-between gap-3">
-                <Link href={`${base}/companies/${o.company.id}`} className="min-w-0 truncate text-base font-semibold text-ink hover:underline">
-                  {o.company.name}
-                </Link>
-                <TrackBadge track={o.company.recommendation} both={o.company.recommendBoth} />
+                {mine ? (
+                  <Link href={`${base}/companies/${o.company.id}`} className="min-w-0 truncate text-base font-semibold text-ink hover:underline">
+                    {o.company.name}
+                  </Link>
+                ) : (
+                  <span className="min-w-0 truncate text-base font-semibold text-ink">{o.company.name}</span>
+                )}
+                {mine && <TrackBadge track={o.company.recommendation} both={o.company.recommendBoth} />}
               </div>
               {(o.company.industry || o.company.location) && <p className="mt-0.5 text-xs text-muted">{[o.company.industry, o.company.location].filter(Boolean).join(" · ")}</p>}
               <div className="mt-3">
@@ -328,10 +375,12 @@ export default async function OpportunityPage({ params, searchParams }: { params
                   </form>
                 )}
               </div>
-              {o.company.recommendReason && <p className="mt-3 rounded-md bg-paper px-3 py-2 text-sm leading-snug text-ink-3">{o.company.recommendReason}</p>}
-              <Link href={`${base}/companies/${o.company.id}`} className={`${btnGhost} mt-3 w-full`}>
-                Research or edit company
-              </Link>
+              {mine && o.company.recommendReason && <p className="mt-3 rounded-md bg-paper px-3 py-2 text-sm leading-snug text-ink-3">{o.company.recommendReason}</p>}
+              {mine && (
+                <Link href={`${base}/companies/${o.company.id}`} className={`${btnGhost} mt-3 w-full`}>
+                  Research or edit company
+                </Link>
+              )}
             </Card>
           )}
           {isJob && (

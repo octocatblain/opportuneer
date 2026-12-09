@@ -20,15 +20,16 @@ function browserPath() {
   return found;
 }
 
-/** Render HTML to an A4 PDF. Returns the path relative to /storage. */
-export async function htmlToPdf(html: string, relPath: string): Promise<string> {
+/** Render HTML to a PDF (A4, or 1280x720 slides). Returns the path relative to /storage. */
+export async function htmlToPdf(html: string, relPath: string, page: "a4" | "slides" = "a4"): Promise<string> {
   const out = path.join(STORAGE_DIR, relPath);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const browser = await puppeteer.launch({ executablePath: browserPath(), headless: true });
   try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "load", timeout: 30000 });
-    await page.pdf({ path: out, format: "A4", printBackground: true, preferCSSPageSize: true });
+    const tab = await browser.newPage();
+    await tab.setContent(html, { waitUntil: "load", timeout: 30000 });
+    if (page === "slides") await tab.pdf({ path: out, width: "1280px", height: "720px", printBackground: true, preferCSSPageSize: true });
+    else await tab.pdf({ path: out, format: "A4", printBackground: true, preferCSSPageSize: true });
   } finally {
     await browser.close();
   }

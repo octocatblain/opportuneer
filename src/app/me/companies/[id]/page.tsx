@@ -1,44 +1,44 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { researchCompanyAction, startPitchAction, updateCompanyAction } from "@/app/actions";
+import { createDeckAction, researchCompanyAction, startPitchAction, updateCompanyAction } from "@/app/pitch-actions";
 import { SubmitButton } from "@/components/submit-button";
-import { Breakdown, btn, btnGhost, Card, CostTag, Flash, input, OppRow, ReadOnlyNotice, ScorePill, TrackBadge } from "@/components/ui";
+import { Breakdown, btn, btnGhost, Card, Chip, CostTag, Flash, input, OppRow, ScorePill, TrackBadge } from "@/components/ui";
 import { actionCosts } from "@/lib/credits";
-import { canView, getUser, requireSpace } from "@/lib/auth";
-import { clientBase, isSpace, spaceAllowsTrack } from "@/lib/spaces";
+import { getUser, requireOwner } from "@/lib/auth";
+import { DECK_STATUS_LABEL } from "@/lib/pitch/decks";
+import { ME } from "@/lib/workspaces";
 import { loadUserConfig } from "@/lib/config";
 import { db } from "@/lib/db";
 import type { ScoreLine } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: Promise<{ space: string; id: string }> }): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const viewer = await getUser();
   const c = viewer ? await db.company.findUnique({ where: { id }, select: { name: true, userId: true } }) : null;
-  return { title: c && viewer && canView(viewer, c.userId) ? c.name : "Not found" };
+  return { title: c && viewer && c.userId === viewer.id ? c.name : "Not found" };
 }
 
-export default async function CompanyPage({ params, searchParams }: { params: Promise<{ space: string; id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const { space, id } = await params;
-  if (!isSpace(space)) notFound();
-  const viewer = await requireSpace(space);
+/** My Workspace: one prospect company: research, score, pitches and decks. */
+export default async function CompanyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const { id } = await params;
+  const viewer = await requireOwner();
   const costs = await actionCosts(viewer.id);
-  const base = clientBase(space);
+  const base = ME;
   const { industries, company: agency } = await loadUserConfig(viewer.id);
   const sp = await searchParams;
   const c = await db.company.findUnique({
     where: { id },
-    include: { user: { select: { email: true } }, opportunities: { orderBy: { createdAt: "desc" }, include: { company: { select: { name: true } } } } },
+    include: { opportunities: { orderBy: { createdAt: "desc" }, include: { company: { select: { name: true } } } }, decks: { where: { userId: viewer.id }, orderBy: { updatedAt: "desc" } } },
   });
-  if (!c || !canView(viewer, c.userId)) notFound();
-  const readOnly = c.userId !== viewer.id;
+  if (!c || c.userId !== viewer.id) notFound();
+  const readOnly = false;
   const sb = c.scoreBreakdown as { lines: ScoreLine[]; canAffordFloor: boolean } | null;
 
   return (
     <fieldset disabled={readOnly} className="min-w-0 space-y-4 border-0 p-0">
-      {readOnly && <ReadOnlyNotice owner={c.user.email} />}
       <Flash ok={sp.ok} error={sp.error} />
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="page-title">{c.name}</h1>
@@ -57,10 +57,10 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
             <p className="text-sm">{c.recommendReason ?? "Add details or research the company to get a recommendation."}</p>
             {sb && !sb.canAffordFloor && <p className="mt-2 text-sm text-warn-ink">Below your client floor: no sign they can afford your minimum project ({agency.currency} {agency.clientFloorKes.toLocaleString()}) or a retainer.</p>}
             <div className="mt-3 flex flex-wrap gap-2">
-              {spaceAllowsTrack(space, "PITCH") && <form action={startPitchAction}>
+              <form action={startPitchAction}>
                 <input type="hidden" name="id" value={c.id} />
                 <SubmitButton className={btn}>Start a Red Star Standard pitch</SubmitButton>
-              </form>}
+              </form>
             </div>
           </Card>
 
@@ -86,9 +86,37 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
           <Card index={4} title="Opportunities">
             {c.opportunities.length === 0 ? <p className="text-sm text-muted">None yet.</p> : c.opportunities.map((o) => <OppRow key={o.id} o={o} base={base} />)}
           </Card>
+
+          <Card index={5} title="Pitch decks">
+            {c.decks.length === 0 ? (
+              <p className="mb-3 text-sm text-muted">{c.research ? "Turn the research into a slide deck for the meeting." : "Research the company first so the deck is specific to them."}</p>
+            ) : (
+              <ul className="mb-3 divide-y divide-rule text-sm">
+                {c.decks.map((d) => (
+                  <li key={d.id} className="flex items-center justify-between gap-3 py-2">
+                    <Link href={`${base}/decks/${d.id}`} className="truncate font-medium hover:underline">
+                      {d.title}
+                    </Link>
+                    <Chip tone={d.status === "READY" ? "mint" : d.status === "SENT" ? "sky" : undefined}>{DECK_STATUS_LABEL[d.status]}</Chip>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form action={createDeckAction} className="flex flex-wrap gap-2">
+              <input type="hidden" name="companyId" value={c.id} />
+              <input type="hidden" name="back" value={`${base}/companies/${c.id}`} />
+              <SubmitButton name="mode" value="ai" className={btn} pending="Drafting the deck… (1–2 min)" blocking={{ title: "Drafting your pitch deck…", detail: "Building the slides from the research and your packages. This usually takes 1 to 2 minutes." }}>
+                Draft a deck with AI
+                <CostTag n={costs.deck} />
+              </SubmitButton>
+              <SubmitButton name="mode" value="blank" className={btnGhost} pending="Creating…">
+                Start from the outline
+              </SubmitButton>
+            </form>
+          </Card>
         </div>
 
-        <Card index={5} title="Signals (edit to correct)">
+        <Card index={6} title="Signals (edit to correct)">
           <form action={updateCompanyAction} className="space-y-2 text-sm">
             <input type="hidden" name="id" value={c.id} />
             <Field label="Website" name="website" value={c.website} />

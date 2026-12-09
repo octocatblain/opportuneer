@@ -2,7 +2,7 @@ import Link from "next/link";
 import { BestValueSeal, ScribbleRing } from "@/components/doodles";
 import { Motion } from "@/components/gsap-motion";
 import { btn, btnSignal } from "@/components/ui";
-import { kes, PLAN_LIST, TOPUP } from "@/lib/plans";
+import { kes, PLAN, TOPUP } from "@/lib/plans";
 
 const FINE_PRINT = [
   "Prices are in Kenyan shillings, billed monthly. M-Pesa and card payments are planned; checkout opens with the public launch.",
@@ -11,12 +11,12 @@ const FINE_PRINT = [
   "These are launch prices and may change after the pilot. Anyone already on a plan is told first.",
 ];
 
-/** Plan cards. Shared by the /pricing page and the home page teaser. */
+/** The plan card. Shared by the /pricing page and the home page teaser. */
 export function PricingCards() {
   return (
-    <Motion className="grid gap-4 lg:grid-cols-3">
-      {PLAN_LIST.map((p) => (
-        <div key={p.key} data-m="rise" data-m-hover className={`relative flex h-full flex-col rounded-md border p-6 ${p.featured ? "border-signal-dark bg-white ring-1 ring-signal-dark" : "border-rule bg-white"}`}>
+    <Motion className="grid max-w-md gap-4">
+      {[PLAN].map((p) => (
+        <div key={p.name} data-m="rise" data-m-hover className={`relative flex h-full flex-col rounded-md border p-6 ${p.featured ? "border-signal-dark bg-white ring-1 ring-signal-dark" : "border-rule bg-white"}`}>
           {p.featured && <BestValueSeal className="-right-5 -top-9 hidden h-20 w-16 rotate-12 text-signal-dark sm:block" float />}
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold">{p.name}</h3>

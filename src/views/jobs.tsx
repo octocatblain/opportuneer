@@ -1,25 +1,20 @@
 import type { Metadata } from "next";
 import type { Prisma } from "@prisma/client";
-import { notFound, redirect } from "next/navigation";
 import { Card, Chip, Empty, input, OppRow, PAGE_SIZE, PageHeader, pageParam, Pagination, Segmented, STAGE_LABEL } from "@/components/ui";
-import { requireSpace } from "@/lib/auth";
+import { requireWorkspace } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { clientBase, isSpace, spaceAllowsTrack } from "@/lib/spaces";
+import { wsBase, type Ws } from "@/lib/workspaces";
 
-export const dynamic = "force-dynamic";
-
-export async function generateMetadata({ searchParams }: { searchParams: Promise<{ view?: string; q?: string }> }): Promise<Metadata> {
+export async function jobsMetadata({ searchParams }: { searchParams: Promise<{ view?: string; q?: string }> }): Promise<Metadata> {
   const { view, q } = await searchParams;
   if (q) return { title: `Jobs matching "${q}"` };
   return { title: view === "all" ? "All jobs" : view === "archived" ? "Archived jobs" : "New jobs" };
 }
 
-export default async function Jobs({ params, searchParams }: { params: Promise<{ space: string }>; searchParams: Promise<{ view?: string; q?: string; page?: string }> }) {
-  const { space } = await params;
-  if (!isSpace(space)) notFound();
-  const user = await requireSpace(space);
-  const base = clientBase(space);
-  if (!spaceAllowsTrack(space, "JOB")) redirect(base);
+/** The job board: scanned and imported jobs, best fit first. Same screen in both workspaces, each with its own jobs. */
+export async function JobsView({ ws, searchParams }: { ws: Ws; searchParams: Promise<{ view?: string; q?: string; page?: string }> }) {
+  const user = await requireWorkspace(ws);
+  const base = wsBase(ws);
 
   const sp = await searchParams;
   const view = sp.view ?? "new";

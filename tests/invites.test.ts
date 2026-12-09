@@ -16,7 +16,7 @@ const email = (l: string) => {
 };
 const tokenOf = (url: string) => new URL(url).searchParams.get("invite")!;
 const entry = (e: string, cohort: "A" | "B" | null, extra: Record<string, unknown> = {}) =>
-  db.waitlistEntry.create({ data: { email: e, trackInterest: "SEEKER", consentAt: new Date(), phase: cohort ? "PILOT" : "PUBLIC", cohort, ...extra } });
+  db.waitlistEntry.create({ data: { email: e, consentAt: new Date(), phase: cohort ? "PILOT" : "PUBLIC", cohort, ...extra } });
 
 before(async () => {
   assertTestDb();

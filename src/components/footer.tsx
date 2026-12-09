@@ -3,19 +3,15 @@ import { BrandMark, Wordmark } from "@/components/brand-mark";
 import { Brand } from "@/components/brand-icons";
 import { btnSignal } from "@/components/ui";
 import { showSignIn } from "@/lib/flags";
-import { clientBase, spaceAllowsTrack, type Space } from "@/lib/spaces";
 
-/** Site footer. Signed-in users get app links; visitors get sign-in links. */
-export function Footer({ signedIn, admin, ownSpace = "duo" }: { signedIn: boolean; admin?: boolean; ownSpace?: Space }) {
-  const base = clientBase(ownSpace);
+/** Site footer. Signed-in users get Public Workspace links; visitors get sign-in links. (My Workspace is never linked here.) */
+export function Footer({ signedIn }: { signedIn: boolean }) {
   const links = signedIn
     ? [
-        [base, "Today"],
-        [`${base}/pipeline`, "Pipeline"],
-        ...(spaceAllowsTrack(ownSpace, "JOB") ? [[`${base}/jobs`, "Jobs"]] : []),
-        ...(spaceAllowsTrack(ownSpace, "PITCH") ? [[`${base}/companies`, "Companies"]] : []),
-        [`${base}/settings`, "Settings"],
-        ...(admin ? [["/admin", "Admin"]] : []),
+        ["/app", "Dashboard"],
+        ["/app/pipeline", "Pipeline"],
+        ["/app/jobs", "Jobs"],
+        ["/app/settings", "Settings"],
       ]
     : [
         ["/waitlist", "Join the waitlist"],
@@ -31,7 +27,7 @@ export function Footer({ signedIn, admin, ownSpace = "duo" }: { signedIn: boolea
             <BrandMark size={32} className="rounded-md" />
             <Wordmark />
           </span>
-          <p className="max-w-xs text-sm leading-relaxed text-white/70">Opportunities that actually fit, and prospects that can pay. A private workspace: every account sees only its own content.</p>
+          <p className="max-w-xs text-sm leading-relaxed text-white/70">Jobs that actually fit, and an applications pipeline that keeps you sending. Every account sees only its own content.</p>
           {!signedIn && (
             <Link href="/waitlist" className={btnSignal}>
               Join the waitlist

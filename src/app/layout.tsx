@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Inter_Tight } from "next/font/google";
 import { MotionProvider } from "@/components/motion";
-import { getUser, isSuper } from "@/lib/auth";
+import { currentSession, isSuper } from "@/lib/auth";
 import { actionCosts } from "@/lib/credits";
 import { db } from "@/lib/db";
 import { onboardingSteps } from "@/lib/kyc";
-import { spaceForAccess } from "@/lib/spaces";
+import { isOwnerSession } from "@/lib/workspaces";
 import "./globals.css";
 import { ScanOverlay } from "@/components/scan-overlay";
 import { AppShell } from "@/components/nav-links";
@@ -18,13 +18,15 @@ const interTight = Inter_Tight({ subsets: ["latin"], variable: "--font-inter-tig
 
 export const metadata: Metadata = {
   title: { default: "Opportuneer", template: "%s · Opportuneer" },
-  description: "Strategic job search and Red Star Standard client pipeline",
+  description: "Job search that fits: a job board and applications pipeline",
 };
 
 export const viewport: Viewport = { themeColor: "#0e1014" };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const user = await getUser();
+  const session = await currentSession();
+  const user = session?.user ?? null;
+  const owner = !!session && isOwnerSession(session.user, session.method);
   const locked = user ? (await onboardingSteps(user)).length > 0 : false;
   const feedbackNew = user && isSuper(user) ? await db.feedback.count({ where: { status: "NEW" } }) : 0;
   const importCost = user && !locked ? (await actionCosts(user.id)).import : 0;
@@ -36,7 +38,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body className="min-h-screen bg-paper text-ink antialiased">
         {user ? (
           <MotionProvider>
-            <AppShell admin={isSuper(user)} ownSpace={spaceForAccess(user.trackAccess)} name={user.name ?? ""} email={user.email} locked={locked} feedbackNew={feedbackNew} importCost={importCost}>
+            <AppShell admin={isSuper(user)} owner={owner} name={user.name ?? ""} email={user.email} locked={locked} feedbackNew={feedbackNew} importCost={importCost}>
               {children}
             </AppShell>
             <ScanOverlay />

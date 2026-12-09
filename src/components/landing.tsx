@@ -10,16 +10,16 @@ import { showSignIn } from "@/lib/flags";
 const FEATURES: [string, string, string][] = [
   ["01", "Scans the boards for you", "Kenyan job boards and remote boards that hire in Africa are checked every day. Only roles that match your target titles survive."],
   ["02", "Filters out the noise", "Posts that ask for fees, hide the employer or leave duties vague are archived with a reason, so your shortlist stays trustworthy."],
-  ["03", "Scores every company", "Size, budget signals, how late a company is to AI and its growth. You see whether to apply, pitch your agency, or both."],
-  ["04", "We draft. You decide.", "Tailored CVs, cover letters and pitch proposals are written as PDFs. Emails land in your Gmail as drafts, so you stay in control."],
-  ["05", "One pipeline", "A Kanban board from shortlist to won, with follow-ups that come due on their own."],
-  ["06", "Private by design", "Every account sees only its own jobs, companies and documents. Nothing is shared between accounts."],
+  ["03", "Scores every role", "Title fit, pay against your floor, location and a trust check on the employer. You see why a job scored what it did."],
+  ["04", "We draft. You decide.", "Tailored CVs and cover letters are written as PDFs. Emails land in your Gmail as drafts, so you stay in control."],
+  ["05", "One applications pipeline", "A board from shortlist to offer, with follow-ups that come due on their own."],
+  ["06", "Private by design", "Every account sees only its own jobs and documents. Nothing is shared between accounts."],
 ];
 
 const STEPS: [string, string][] = [
   ["Join the waitlist", "Access is by invitation. Pilot places go out in join order, then the public launch in batches."],
   ["Scan or paste", "Run a scan, or paste a post from LinkedIn, BrighterMonday or Fuzu."],
-  ["Review the fit", "See the score, the reasons and the company research."],
+  ["Review the fit", "See the score, the reasons and a short profile of the company."],
   ["Send from Gmail", "Review the drafts in Gmail and send them yourself."],
 ];
 
@@ -40,10 +40,10 @@ export async function Landing() {
       <section className="grid items-center gap-10 pt-4 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
           <h1 data-m="chars" className="page-title " style={{ fontSize: "clamp(2.5rem, 6vw, 4.75rem)" }}>
-            Opportunities that actually fit. Prospects that can pay.
+            Jobs that actually fit. Applications that get sent.
           </h1>
           <p data-m="rise" className="max-w-xl text-lg leading-relaxed text-muted">
-            Opportuneer finds and scores jobs, researches companies, and drafts tailored applications and pitches, then leaves every send to you.
+            Opportuneer finds and scores jobs, profiles the employers, and drafts tailored applications, then leaves every send to you.
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <Link href="/waitlist" data-m="pop" data-m-rot="-6" data-m-hover className={btnSignal}>
@@ -63,10 +63,10 @@ export async function Landing() {
           <div data-m="right" className="relative overflow-hidden rounded-md bg-ink text-white">
             <div className="px-6 pt-6 text-center">
               <p className="text-xs font-semibold uppercase tracking-widest text-white/60">How the day looks</p>
-              <h2 className="mt-2 text-2xl font-extrabold uppercase leading-tight tracking-tight">Two tracks, one inbox</h2>
+              <h2 className="mt-2 text-2xl font-extrabold uppercase leading-tight tracking-tight">Find it, then follow it through</h2>
             </div>
 
-            {/* Split poster: the job hunt on the left, the agency pitch on the right, joined by a centre spine. */}
+            {/* Split poster: the job hunt on the left, the applications pipeline on the right, joined by a centre spine. */}
             <div className="relative mt-5 grid grid-cols-2">
               <div aria-hidden className="absolute inset-y-0 left-1/2 z-10 w-px -translate-x-1/2 bg-white/30" />
               <div aria-hidden data-m="pop" data-m-rot="180" data-m-delay={0.5} className="absolute left-1/2 top-1/2 z-20 grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-lg font-extrabold text-ink">
@@ -75,7 +75,7 @@ export async function Landing() {
 
               {[
                 { tone: "bg-white/5", label: "The job hunt", score: "92", title: "Platform Engineer", sub: "Remote, open to Kenya", rows: [["84", "AI Automation Lead"], ["79", "Data Platform Lead"]], stat: "Roles that fit", num: "12" },
-                { tone: "bg-signal-dark", label: "The agency pitch", score: "71", title: "Logistics firm", sub: "Budget signals found", rows: [["68", "Retail chain"], ["65", "Clinic group"]], stat: "Prospects that can pay", num: "5" },
+                { tone: "bg-signal-dark", label: "The pipeline", score: "6", title: "Applications sent", sub: "2 follow-ups due today", rows: [["3", "Replied"], ["2", "Interviews"]], stat: "Offers in play", num: "1" },
               ].map((s, i) => (
                 <div key={s.label} data-m={i === 0 ? "left" : "right"} className={`${s.tone} min-w-0 space-y-4 px-3 py-6 sm:px-4`}>
                   <p className="text-[11px] font-bold uppercase tracking-widest text-white/80">{s.label}</p>

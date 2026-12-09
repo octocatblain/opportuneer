@@ -7,7 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Prisma, type User } from "@prisma/client";
 import { cfg, loadConfig } from "@/lib/config";
 import { db } from "@/lib/db";
@@ -15,7 +15,7 @@ import { grantCredits } from "@/lib/credits";
 import { logEvent } from "@/lib/analytics";
 import { KYC_FLAGS } from "@/lib/kyc";
 import { rateLimited, ipFrom } from "@/lib/rate-limit";
-import { canEnterSpace, clientBase, homeFor, isSpace, spaceForAccess, SPACE_COOKIE, type Space } from "@/lib/spaces";
+import { ADMIN, APP, baseForUser, isOwnerSession, ME, type Ws } from "@/lib/workspaces";
 
 import { normalizeEmail, sha256 } from "@/lib/auth-crypto";
 export { hashPassword, INVITE_DAYS, newInviteToken, normalizeEmail, passwordProblem, validEmail, verifyPassword } from "@/lib/auth-crypto";
@@ -72,7 +72,7 @@ export async function userForToken(token: string | undefined) {
     const days = Math.max(1, cfg().auth.sessionDays);
     await db.session.update({ where: { id: s.id }, data: { lastSeenAt: new Date(now), expiresAt: new Date(now + days * DAY) } }).catch(() => {});
   }
-  return { user: s.user, sessionId: s.id };
+  return { user: s.user, sessionId: s.id, method: s.method };
 }
 
 /** Memoised per request, so the layout, the page and any guards share one session lookup instead of one each. */
@@ -90,31 +90,46 @@ export async function requireUser(): Promise<User> {
 
 export const isSuper = (u: Pick<User, "role">) => u.role === "SUPERUSER";
 
-/** Admin-only pages and actions. Signed-out visitors go to the admin sign-in; clients go to their own workspace. */
+/** Admin pages and actions (the Public Workspace's admin area). Signed-out visitors sign in; members go to their workspace. */
 export async function requireSuper(): Promise<User> {
   const u = await getUser();
   if (!u) redirect("/login");
-  if (!isSuper(u)) redirect(homeFor(u));
+  if (!isSuper(u)) redirect(APP);
   return u;
 }
 
-/** Pages and actions inside /client/<space>. Clients may only enter their own space; the superuser may enter any. */
-export async function requireSpace(space: Space): Promise<User> {
+/**
+ * My Workspace (/me) and the workspace chooser: the owner account, signed in with Google. Everyone else gets a 404, so
+ * the private workspace does not reveal that it exists. Use this in every owner-only page, server action and API route.
+ */
+export async function requireOwner(): Promise<User> {
+  const s = await currentSession();
+  if (!s) redirect("/login");
+  if (!isOwnerSession(s.user, s.method)) notFound();
+  return s.user;
+}
+
+/** Is the current request the owner's Google session? (For UI decisions; enforcement uses requireOwner.) */
+export async function ownerSession(): Promise<boolean> {
+  const s = await currentSession();
+  return !!s && isOwnerSession(s.user, s.method);
+}
+
+/** Members' pages of the Public Workspace (/app, not its admin area). Administrators have no job search there: they go to the admin area. */
+export async function requireMember(): Promise<User> {
   const u = await requireUser();
-  if (!canEnterSpace(u, space)) redirect(homeFor(u));
+  if (isSuper(u)) redirect(ADMIN);
   return u;
 }
 
-/** The /client/<space> area the person is working in: the one they last visited (if allowed), else their own. */
-export async function currentSpace(user: Pick<User, "role" | "trackAccess">): Promise<Space> {
-  const c = (await cookies()).get(SPACE_COOKIE)?.value;
-  return isSpace(c) && canEnterSpace(user, c) ? c : spaceForAccess(user.trackAccess);
-}
+/** The guard for a workspace page: requireOwner for My Workspace, requireMember for the Public Workspace. */
+export const requireWorkspace = (ws: Ws): Promise<User> => (ws === "me" ? requireOwner() : requireMember());
 
-/** URL prefix of the current client area, for server actions that redirect back into it. */
-export async function currentBase(user: Pick<User, "role" | "trackAccess">): Promise<string> {
-  return clientBase(await currentSpace(user));
+/** URL prefix a server action redirects back into: /me for the owner, /app for members. */
+export async function currentBase(user: Pick<User, "role" | "email">): Promise<string> {
+  return baseForUser(user);
 }
+export { ME, APP, ADMIN };
 
 /** The superuser may read (never change) another user's records; everyone else only their own. */
 export const canView = (viewer: Pick<User, "id" | "role">, ownerId: string) => viewer.id === ownerId || isSuper(viewer);
@@ -141,8 +156,8 @@ export async function inviteForToken(token: string | null | undefined) {
 
 /**
  * Create a regular-user account from an invitation link. The token must belong to a pending, unexpired invite;
- * the account always gets the invite's email (the person cannot choose another). Accepting copies track access,
- * cohort, free_until and founding_until from the linked waitlist entry onto the new user.
+ * the account always gets the invite's email (the person cannot choose another). Accepting copies the cohort,
+ * free_until and founding_until from the linked waitlist entry onto the new user. New accounts are always Public Workspace members.
  */
 export async function registerMember(data: { token: string | null | undefined; name?: string | null; passwordHash?: string | null; googleId?: string | null; googleEmail?: string | null }): Promise<{ user: User } | { error: string }> {
   await loadConfig();
@@ -160,7 +175,6 @@ export async function registerMember(data: { token: string | null | undefined; n
           passwordHash: data.passwordHash ?? null,
           googleId: data.googleId ?? null,
           role: "USER",
-          trackAccess: invite?.trackAccess ?? "BOTH",
           cohort: w?.cohort ?? null,
           freeUntil: w?.freeUntil ?? null,
           foundingUntil: w?.foundingUntil ?? null,
@@ -176,7 +190,7 @@ export async function registerMember(data: { token: string | null | undefined; n
       if (grant > 0) await grantCredits(created.id, grant, "signup_grant", tx, { source: "signup" });
       return created;
     });
-    void logEvent("signup", user.id, { track: user.trackAccess });
+    void logEvent("signup", user.id);
     return { user };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { error: SIGNUP_CLOSED };

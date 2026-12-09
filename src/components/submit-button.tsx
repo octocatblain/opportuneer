@@ -54,8 +54,13 @@ export function SubmitButton({
   confirm: confirmMessage,
   disabled,
   blocking,
+  name,
+  value,
 }: {
   disabled?: boolean;
+  /** Optional name/value sent with the form when this button submits it (for forms with several submit buttons). */
+  name?: string;
+  value?: string;
   children: React.ReactNode;
   pending?: string;
   className?: string;
@@ -64,12 +69,16 @@ export function SubmitButton({
   /** For slow tasks: while pending, lock the whole app behind a right-hand sheet. */
   blocking?: Blocking;
 }) {
-  const { pending: isPending } = useFormStatus();
+  const { pending: formPending, data } = useFormStatus();
+  // With several submit buttons in one form, only the one that was pressed shows its pending text and sheet.
+  const isPending = formPending && (!name || !data || data.get(name) === value);
   return (
     <>
       <button
         type="submit"
-        disabled={isPending || disabled}
+        name={name}
+        value={value}
+        disabled={formPending || disabled}
         className={className}
         onClick={(e) => {
           if (!confirmMessage) return;

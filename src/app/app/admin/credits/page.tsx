@@ -52,7 +52,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
   const where = ledgerWhere(filter);
 
   const [users, balances, monthRows, spend, daily, byModel, byUserCost, byUserCredits, estimates, actuals, unlinked, ledgerTotal, monthCredits] = await Promise.all([
-    db.user.findMany({ orderBy: [{ role: "asc" }, { createdAt: "asc" }], select: { id: true, email: true, name: true, role: true, trackAccess: true, freeUntil: true, creditOverrides: true } }),
+    db.user.findMany({ orderBy: [{ role: "asc" }, { createdAt: "asc" }], select: { id: true, email: true, name: true, role: true, freeUntil: true, creditOverrides: true } }),
     db.creditLot.groupBy({ by: ["userId"], where: { remaining: { gt: 0 }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, _sum: { remaining: true } }),
     db.creditLedger.groupBy({ by: ["userId", "action"], where: { createdAt: { gte: since }, NOT: { action: { startsWith: "refund:" } } }, _count: true }),
     spendStatus(),
@@ -86,7 +86,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
   const actualOf = new Map(actuals.map((a) => [a.action, { n: Number(a.n), kes: Number(a.kes ?? 0) }]));
 
   const base: Record<string, string> = Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) as Record<string, string>;
-  const pageHref = (n: number) => `/admin/credits?${new URLSearchParams({ ...base, ...(n > 1 ? { page: String(n) } : {}) })}#ledger`;
+  const pageHref = (n: number) => `/app/admin/credits?${new URLSearchParams({ ...base, ...(n > 1 ? { page: String(n) } : {}) })}#ledger`;
   const csvHref = `/api/admin/credits?${new URLSearchParams(base)}`;
 
   return (
@@ -97,10 +97,10 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
         sub='Costs, caps, the signup grant and the low-balance line are edited in App configuration (section "credits"); model prices and provider budgets in section "ai". The superuser is never limited.'
         actions={
           <>
-            <Link href="/admin/config" className={btn}>
+            <Link href="/app/admin/config" className={btn}>
               App configuration
             </Link>
-            <Link href="/admin" className="link text-sm font-medium">
+            <Link href="/app/admin" className="link text-sm font-medium">
               Back to admin
             </Link>
           </>
@@ -152,14 +152,14 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
               <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Real AI cost</h3>
               <BarList
                 empty="No AI calls yet."
-                rows={byUserCost.map((r) => ({ key: r.userId!, label: <Link href={`/admin/users/${r.userId}`} className="link">{emailOf.get(r.userId!) ?? "deleted"}</Link>, value: Number(r._sum.costKes ?? 0), display: ksh(Number(r._sum.costKes ?? 0), 2) }))}
+                rows={byUserCost.map((r) => ({ key: r.userId!, label: <Link href={`/app/admin/users/${r.userId}`} className="link">{emailOf.get(r.userId!) ?? "deleted"}</Link>, value: Number(r._sum.costKes ?? 0), display: ksh(Number(r._sum.costKes ?? 0), 2) }))}
               />
             </div>
             <div>
               <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Credits used</h3>
               <BarList
                 empty="No credits used yet."
-                rows={byUserCredits.filter((r) => (r._sum.credits ?? 0) < 0).map((r) => ({ key: r.userId, label: <Link href={`/admin/users/${r.userId}`} className="link">{emailOf.get(r.userId) ?? "deleted"}</Link>, value: -(r._sum.credits ?? 0), display: String(-(r._sum.credits ?? 0)) }))}
+                rows={byUserCredits.filter((r) => (r._sum.credits ?? 0) < 0).map((r) => ({ key: r.userId, label: <Link href={`/app/admin/users/${r.userId}`} className="link">{emailOf.get(r.userId) ?? "deleted"}</Link>, value: -(r._sum.credits ?? 0), display: String(-(r._sum.credits ?? 0)) }))}
               />
             </div>
           </div>
@@ -212,7 +212,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
               {users.map((u) => (
                 <li key={u.id} className="flex flex-wrap items-center gap-3 py-3">
                   <div className="min-w-0 flex-1">
-                    <Link href={`/admin/users/${u.id}`} className="block truncate font-medium hover:underline">
+                    <Link href={`/app/admin/users/${u.id}`} className="block truncate font-medium hover:underline">
                       {u.name ?? u.email}
                     </Link>
                     <div className="text-xs text-muted">
@@ -221,7 +221,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
                       {u.creditOverrides ? " · custom limits" : ""}
                     </div>
                   </div>
-                  <Chip>{u.trackAccess.toLowerCase()}</Chip>
+                  <Chip>{u.role === "SUPERUSER" ? "owner" : "member"}</Chip>
                   {u.role === "SUPERUSER" ? <Chip tone="cream">unlimited</Chip> : <Chip tone={bal(u.id) > 0 ? "mint" : "cream"}>{bal(u.id)} credits</Chip>}
                 </li>
               ))}
@@ -280,7 +280,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
             </a>
           }
         >
-          <form method="get" action="/admin/credits#ledger" className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto_auto]">
+          <form method="get" action="/app/admin/credits#ledger" className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto_auto]">
             <input name="q" defaultValue={sp.q ?? ""} placeholder="Email or note" className={input} aria-label="Search by email or note" />
             <select name="action" defaultValue={sp.action ?? ""} className={input} aria-label="Kind of movement">
               {ACTION_FILTERS.map(([v, l]) => (
@@ -294,7 +294,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
             <div className="flex gap-2">
               <button className={btn}>Filter</button>
               {Object.keys(base).length > 0 && (
-                <Link href="/admin/credits#ledger" className={btnGhost}>
+                <Link href="/app/admin/credits#ledger" className={btnGhost}>
                   Clear
                 </Link>
               )}
@@ -307,7 +307,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
               {ledger.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
                   <span className="w-36 shrink-0 text-xs text-muted">{r.createdAt.toLocaleString("en-GB")}</span>
-                  <Link href={`/admin/users/${r.userId}`} className="w-48 min-w-0 truncate hover:underline">
+                  <Link href={`/app/admin/users/${r.userId}`} className="w-48 min-w-0 truncate hover:underline">
                     {r.user.email}
                   </Link>
                   <span className="min-w-0 flex-1">

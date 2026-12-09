@@ -23,7 +23,7 @@ describe("delete my data", () => {
     await db.feedback.create({ data: { userId: me.id, message: "hello" } });
     await db.analyticsEvent.create({ data: { userId: me.id, name: "login" } });
     await db.setting.createMany({ data: [{ key: `gmail:${me.id}`, value: { access_token: "x" } }, { key: `lastScan:${me.id}`, value: {} }, { key: `lastScan:${other.id}`, value: {} }] });
-    const w = await db.waitlistEntry.create({ data: { email: me.email, trackInterest: "BOTH", consentAt: new Date(), phase: "PILOT", cohort: "A", status: "ACTIVE" } });
+    const w = await db.waitlistEntry.create({ data: { email: me.email, consentAt: new Date(), phase: "PILOT", cohort: "A", status: "ACTIVE" } });
     await db.invite.create({ data: { email: me.email, invitedById: admin.id, status: "ACCEPTED", acceptedById: me.id, waitlistEntryId: w.id } });
 
     const exported = JSON.stringify(await exportAccount(me.id));
