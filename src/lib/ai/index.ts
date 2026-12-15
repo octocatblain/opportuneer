@@ -37,11 +37,9 @@ const addUsage = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, out
 
 // ---------- Claude ----------
 const CLAUDE_DEFAULT_MODEL = "claude-sonnet-5-5";
-/** The model saved in the database for everything; its stronger model only for the writing areas switched on (CV, cover letter, pitch, proposal, deck). */
-function claudeModel(strong?: boolean) {
-  const c = modelChoice("claude");
-  const base = c.model || CLAUDE_DEFAULT_MODEL;
-  return strong ? c.premium || base : base;
+/** Every call, whatever the task, uses the provider's primary model. The stronger "premium" model is deliberately ignored. */
+function claudeModel(_strong?: boolean) {
+  return modelChoice("claude").model || CLAUDE_DEFAULT_MODEL;
 }
 
 const claude: AIProvider = {
@@ -92,11 +90,9 @@ const openai: AIProvider = {
 // ---------- DeepSeek (OpenAI-compatible Chat Completions API) ----------
 // deepseek-flash (DeepSeek-V4.1-Flash) is the cheapest model; deepseek-v4-pro costs about 4x more.
 const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-/** The model saved in the database for everything; its stronger model only for the writing areas switched on. */
-function deepseekModel(strong?: boolean) {
-  const c = modelChoice("deepseek");
-  const base = c.model || DEEPSEEK_DEFAULT_MODEL;
-  return strong ? c.premium || base : base;
+/** Every call, whatever the task, uses the provider's primary model. The stronger "premium" model is deliberately ignored. */
+function deepseekModel(_strong?: boolean) {
+  return modelChoice("deepseek").model || DEEPSEEK_DEFAULT_MODEL;
 }
 const deepseekBase = () => (process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
 
