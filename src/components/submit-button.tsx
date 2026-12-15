@@ -18,11 +18,18 @@ export function SubmitButton({
   blocking,
   name,
   value,
+  formAction,
+  title,
+  ariaLabel,
 }: {
   disabled?: boolean;
   /** Optional name/value sent with the form when this button submits it (for forms with several submit buttons). */
   name?: string;
   value?: string;
+  /** Submit the form to a different action than the form's own (a second button in the same form). */
+  formAction?: (formData: FormData) => void | Promise<void>;
+  title?: string;
+  ariaLabel?: string;
   children: React.ReactNode;
   pending?: string;
   className?: string;
@@ -35,19 +42,26 @@ export function SubmitButton({
   // With several submit buttons in one form, only the one that was pressed shows its pending text and sheet.
   const router = useRouter();
   const [released, setReleased] = useState(false);
-  const isPending = formPending && (!name || !data || data.get(name) === value);
+  const [clicked, setClicked] = useState(false);
+  const isPending = formPending && (formAction ? clicked : !name || !data || data.get(name) === value);
   useEffect(() => {
     if (!isPending) setReleased(false);
-  }, [isPending]);
+    if (!formPending) setClicked(false);
+  }, [isPending, formPending]);
   return (
     <>
       <button
         type="submit"
         name={name}
         value={value}
+        formAction={formAction}
+        title={title}
+        aria-label={ariaLabel}
+        aria-busy={isPending || undefined}
         disabled={formPending || disabled}
         className={className}
         onClick={(e) => {
+          if (formAction) setClicked(true);
           if (!confirmMessage) return;
           const btn = e.currentTarget;
           const form = btn.form;

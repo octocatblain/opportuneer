@@ -586,9 +586,9 @@ export async function OpportunityView({
                         {gmail ? "Save & create Gmail draft" : "Save"}
                       </SubmitButton>
                       {gmail && (
-                        <button formAction={saveDocAction} className={btnGhost}>
+                        <SubmitButton formAction={saveDocAction} className={btnGhost} pending="Saving…">
                           Save only
-                        </button>
+                        </SubmitButton>
                       )}
                       {d.gmailDraftId && (
                         <span className="text-xs text-success">
@@ -605,9 +605,9 @@ export async function OpportunityView({
                       )}
                     </div>
                   ) : (
-                    <button formAction={saveDocAction} className={btnGhost}>
+                    <SubmitButton formAction={saveDocAction} className={btnGhost} pending="Saving…">
                       Save edits
-                    </button>
+                    </SubmitButton>
                   )}
                 </form>
               )}

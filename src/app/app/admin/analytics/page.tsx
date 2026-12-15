@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FilterButton } from "@/components/filter-button";
 import { Select } from "@/components/select";
 import Link from "@/components/nav-link";
 import type { Prisma } from "@prisma/client";
@@ -261,9 +262,9 @@ export default async function AdminAnalytics({ searchParams }: { searchParams: P
             </Select>
           </label>
           <div className="flex gap-2">
-            <button type="submit" className={btn}>
+            <FilterButton className={btn}>
               Apply
-            </button>
+            </FilterButton>
             {(name || q) && (
               <Link href={`/app/admin/analytics?range=${days}${perPage !== 25 ? `&size=${perPage}` : ""}`} className={btnGhost}>
                 Clear

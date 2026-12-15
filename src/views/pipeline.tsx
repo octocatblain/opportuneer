@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SubmitButton } from "@/components/submit-button";
 import Link from "@/components/nav-link";
 import { setStageAction } from "@/app/actions";
 import { Flash, PageHeader, ScorePill, Segmented, STAGE_LABEL, TrackBadge } from "@/components/ui";
@@ -75,9 +76,9 @@ export async function PipelineView({ ws, searchParams }: { ws: Ws; searchParams:
                             <input type="hidden" name="id" value={o.id} />
                             <input type="hidden" name="stage" value={next} />
                             <input type="hidden" name="back" value={duo && track ? `${base}/pipeline?track=${track}` : `${base}/pipeline`} />
-                            <button className="rounded-md border border-rule px-2.5 py-1 text-xs font-medium transition-colors hover:bg-paper-2 active:bg-paper-3" title={`Move to ${STAGE_LABEL[next]}`}>
+                            <SubmitButton className="rounded-md border border-rule px-2.5 py-1 text-xs font-medium transition-colors hover:bg-paper-2 active:bg-paper-3 disabled:opacity-60" title={`Move to ${STAGE_LABEL[next]}`} pending="Moving…">
                               Move to {STAGE_LABEL[next].split(" ")[0]}
-                            </button>
+                            </SubmitButton>
                           </form>
                         )}
                       </div>

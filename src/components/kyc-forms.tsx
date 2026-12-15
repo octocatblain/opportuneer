@@ -114,7 +114,7 @@ export function ResumeForm({ resume, returnTo, required }: { resume: { name: str
             </a>
             <form action={removeResumeAction}>
               <input type="hidden" name="returnTo" value={returnTo} />
-              <button className={btnGhost}>Remove</button>
+              <SubmitButton className={btnGhost} pending="Removing…">Remove</SubmitButton>
             </form>
           </span>
         </div>

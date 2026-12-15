@@ -6,13 +6,14 @@
  * 1280x720 PDF page.
  */
 
-export const LAYOUTS = ["title", "bullets", "stat", "statement", "pricing", "cta"] as const;
+export const LAYOUTS = ["title", "bullets", "stat", "chart", "statement", "pricing", "cta"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 
 export const LAYOUT_LABEL: Record<Layout, string> = {
   title: "Title",
   bullets: "Points",
   stat: "Numbers",
+  chart: "Bar chart",
   statement: "Big statement",
   pricing: "Packages / pricing",
   cta: "Next step",
@@ -23,6 +24,7 @@ export const LAYOUT_HINT: Record<Layout, string> = {
   title: "Optional: one line per tag shown under the title (e.g. the prospect's name, the date).",
   bullets: "One point per line.",
   stat: "One per line: value | label, e.g. 40% | fewer manual hours",
+  chart: "One bar per line: label | value, e.g. Today | 40  then  With us | 12 (the subtitle can name the unit)",
   statement: "Optional: one supporting line per row.",
   pricing: "One package per line: name | price | what it includes",
   cta: "One line per contact detail or step.",
@@ -63,6 +65,23 @@ export function parseSlides(v: unknown): DeckSlide[] {
   });
 }
 
+/**
+ * Models often skip the optional chart slide. If a drafted deck has none, build one from its "Numbers" slide (value | label rows)
+ * and insert it right after, so every drafted deck has a graph.
+ */
+export function ensureChart(slides: DeckSlide[]): DeckSlide[] {
+  if (slides.some((s) => s.layout === "chart")) return slides;
+  const i = slides.findIndex((s) => s.layout === "stat" && s.bullets.filter((b) => /\d/.test(b.split("|")[0] ?? "")).length >= 2);
+  if (i < 0) return slides;
+  const rows = slides[i].bullets.slice(0, 5).flatMap((b) => {
+    const [value, ...label] = b.split("|").map((x) => x.trim());
+    return /\d/.test(value ?? "") && label.length ? [`${label.join(" ")} | ${value}`] : [];
+  });
+  if (rows.length < 2) return slides;
+  const chart: DeckSlide = { id: newSlideId(), layout: "chart", title: slides[i].title, subtitle: slides[i].subtitle || "Expected outcomes (est.)", bullets: rows, notes: slides[i].notes };
+  return [...slides.slice(0, i + 1), chart, ...slides.slice(i + 1)];
+}
+
 /** A sensible starting structure for a blank deck. */
 type SlideSeed = [layout: Layout, title: string, subtitle?: string, bullets?: string[]];
 type Outline = { id: string; name: string; description: string; slides: (prospect: string | null, company: string) => SlideSeed[] };
@@ -78,6 +97,7 @@ export const DECK_OUTLINES: Outline[] = [
       ["statement", "Where you are today", "One sentence on the situation and what it costs them."],
       ["bullets", "What we propose", "", ["A low-risk first phase", "The bigger engagement it leads to", "Ongoing support"]],
       ["stat", "What changes", "", ["X% | less manual work", "Y days | faster turnaround"]],
+      ["chart", "Before and after", "Hours per week on the task (est.)", ["Today | 40", "With us | 12"]],
       ["pricing", "Investment", "", ["Starter | price | what it includes"]],
       ["cta", "Next step", "A free 30-minute call to scope the first phase."],
     ],
@@ -116,6 +136,7 @@ export const DECK_OUTLINES: Outline[] = [
       ["statement", "The challenge", "What the client was struggling with."],
       ["bullets", "What we did", "", ["Step one", "Step two", "Step three"]],
       ["stat", "The result", "", ["X% | improvement", "Y weeks | to launch"]],
+      ["chart", "Before and after", "Hours per week on the task", ["Before | 40", "After | 12"]],
       ["statement", p ? `What this could mean for ${p}` : "What this could mean for you", "How the same approach fits their situation."],
       ["cta", "Next step", "A free 30-minute call to scope it."],
     ],
@@ -166,6 +187,13 @@ export const DECK_CSS = `
 .deck-slide .ds-stat{border-top:.5cqw solid #b3121b;padding-top:1.6cqw}
 .deck-slide .ds-stat b{display:block;font-size:6cqw;font-weight:800;color:#1f3a63;line-height:1}
 .deck-slide .ds-stat span{display:block;font-size:1.7cqw;color:#5b6470;margin-top:1cqw}
+.deck-slide .ds-chart{display:grid;gap:1.6cqw;margin-top:3cqw;align-content:center;flex:1}
+.deck-slide .ds-row{display:grid;grid-template-columns:16cqw 1fr 9cqw;align-items:center;gap:1.6cqw}
+.deck-slide .ds-lab{font-size:1.8cqw;color:#1f2328}
+.deck-slide .ds-track{height:3.2cqw;background:#eef1f5;border-radius:.6cqw;overflow:hidden}
+.deck-slide .ds-track i{display:block;height:100%;background:#1f3a63;border-radius:.6cqw}
+.deck-slide .ds-row:first-child .ds-track i{background:#b3121b}
+.deck-slide .ds-val{font-size:2.2cqw;font-weight:800;color:#1f3a63}
 .deck-slide .ds-cards{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:1.8cqw;margin-top:3cqw;flex:1;max-height:70%}
 .deck-slide .ds-card{border:1px solid #c9d2de;border-radius:1cqw;padding:2cqw;display:flex;flex-direction:column;gap:1cqw}
 .deck-slide .ds-card:first-child{border-color:#b3121b;box-shadow:inset 0 .5cqw 0 #b3121b}
@@ -207,6 +235,18 @@ export function slideInnerHtml(s: DeckSlide, brand: DeckBrand, index: number, to
         })
         .join("")}</div>`;
       break;
+    case "chart": {
+      const rows = s.bullets.slice(0, 6).map((b) => {
+        const [label, value = ""] = split(b);
+        const n = parseFloat(value.replace(/,/g, "").replace(/[^0-9.\-]/g, ""));
+        return { label, value, n: Number.isFinite(n) ? Math.max(n, 0) : 0 };
+      });
+      const max = Math.max(...rows.map((r) => r.n), 1);
+      body = `<h2>${title}</h2>${sub}<div class="ds-chart">${rows
+        .map((r) => `<div class="ds-row"><span class="ds-lab">${esc(r.label)}</span><div class="ds-track"><i style="width:${Math.max(2, Math.round((r.n / max) * 100))}%"></i></div><span class="ds-val">${esc(r.value)}</span></div>`)
+        .join("")}</div>`;
+      break;
+    }
     case "pricing":
       body = `<h2>${title}</h2>${sub}<div class="ds-cards">${s.bullets
         .slice(0, 4)

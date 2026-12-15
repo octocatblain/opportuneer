@@ -158,7 +158,7 @@ export async function SettingsView({ ws, searchParams }: { ws: Ws; searchParams:
                   {s.id !== me?.sessionId && (
                     <form action={revokeSessionAction}>
                       <input type="hidden" name="id" value={s.id} />
-                      <button className={btnGhost}>Revoke</button>
+                      <SubmitButton className={btnGhost} pending="Revoking…">Revoke</SubmitButton>
                     </form>
                   )}
                 </li>
@@ -166,17 +166,17 @@ export async function SettingsView({ ws, searchParams }: { ws: Ws; searchParams:
             </ul>
             <div className="mt-3 flex flex-wrap gap-2">
               <form action={revokeOtherSessionsAction}>
-                <button className={btnGhost}>Sign out other devices</button>
+                <SubmitButton className={btnGhost} pending="Signing out…">Sign out other devices</SubmitButton>
               </form>
               <form action={logoutAction}>
-                <button className={btnGhost}>Sign out</button>
+                <SubmitButton className={btnGhost} pending="Signing out…">Sign out</SubmitButton>
               </form>
             </div>
             <form action={changePasswordAction} className="mt-4 space-y-2 border-t border-rule pt-3 text-sm">
               <p className="text-sm font-medium text-ink-3">{me?.user.passwordHash ? "Change password" : "Set a password (so you can also sign in with email)"}</p>
               {me?.user.passwordHash && <input name="current" type="password" placeholder="Current password" required autoComplete="current-password" className="w-full rounded-md border border-mist bg-white px-3 py-2 text-sm" />}
               <input name="next" type="password" placeholder="New password (10+ chars, letters and a number)" required minLength={10} autoComplete="new-password" className="w-full rounded-md border border-mist bg-white px-3 py-2 text-sm" />
-              <button className={btn}>Save password</button>
+              <SubmitButton className={btn} pending="Saving…">Save password</SubmitButton>
             </form>
           </Card>
         </div>
@@ -195,7 +195,7 @@ export async function SettingsView({ ws, searchParams }: { ws: Ws; searchParams:
                   Connected as <b>{gmail}</b>. Opportuneer creates drafts in this account; you always send them yourself.
                 </p>
                 <form action={disconnectGmailAction}>
-                  <button className={btnGhost}>Disconnect</button>
+                  <SubmitButton className={btnGhost} pending="Disconnecting…">Disconnect</SubmitButton>
                 </form>
               </div>
             ) : gmailConfigured() ? (

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SubmitButton } from "@/components/submit-button";
 import { resetConfigAction, saveConfigAction } from "@/app/actions";
 import { Brand } from "@/components/brand-icons";
 import { btn, btnGhost, Card, Flash, PageHeader } from "@/components/ui";
@@ -111,10 +112,10 @@ export default async function AdminConfig({ searchParams }: { searchParams: Prom
                 <input type="hidden" name="section" value={section} />
                 <textarea name="json" defaultValue={JSON.stringify((full as Record<string, unknown>)[section], null, 2)} rows={14} spellCheck={false} className="w-full rounded-md border border-mist bg-white p-2 font-mono text-xs" />
                 <div className="flex gap-2">
-                  <button className={btn}>Save</button>
-                  <button formAction={resetConfigAction} className={btnGhost}>
+                  <SubmitButton className={btn} pending="Saving…">Save</SubmitButton>
+                  <SubmitButton formAction={resetConfigAction} className={btnGhost} pending="Resetting…" confirm="Reset this section to its defaults?">
                     Reset to defaults
-                  </button>
+                  </SubmitButton>
                 </div>
               </form>
             </details>

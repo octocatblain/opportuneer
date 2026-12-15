@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Select } from "@/components/select";
 
@@ -20,10 +21,13 @@ export function UsageFilters({
 }) {
   const path = usePathname();
   const params = useSearchParams();
-  const go = (q: URLSearchParams) =>
+  const [loading, setLoading] = useState(false);
+  const go = (q: URLSearchParams) => {
+    setLoading(true);
     window.location.assign(
       `${path}${q.size ? `?${q}` : ""}${window.location.hash}`,
     );
+  };
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-md bg-white p-3 shadow-[var(--shadow-card)]">
       {filters.map((f) => (
@@ -57,10 +61,11 @@ export function UsageFilters({
       {active && (
         <button
           type="button"
+          disabled={loading}
           onClick={() => go(new URLSearchParams())}
           className="min-h-10 rounded-md px-3 text-sm font-semibold text-signal-dark hover:underline"
         >
-          Clear filters
+          {loading ? "Loading…" : "Clear filters"}
         </button>
       )}
     </div>

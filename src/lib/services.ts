@@ -384,7 +384,7 @@ async function importJobRunImpl(userId: string, input: { text?: string; url?: st
       description: data.description,
       location: data.location || "",
       remote: data.remote,
-      employment: data.employment,
+      employment: data.employment ?? null,
       salary: parseSalary(data.salaryText),
       postedAt: new Date(),
     },

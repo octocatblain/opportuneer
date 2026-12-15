@@ -4,6 +4,7 @@ import Link from "@/components/nav-link";
 import { deleteWaitlistEntryAction, moveWaitlistEntryAction, setWaitlistStatusAction } from "@/app/waitlist-actions";
 import { CopyButton } from "@/components/copy-button";
 import { SubmitButton } from "@/components/submit-button";
+import { FilterButton } from "@/components/filter-button";
 import { btn, btnGhost, Card, Chip, Empty, Flash, input, PageHeader, Pagination, pageParam } from "@/components/ui";
 import { requireSuper } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -160,9 +161,9 @@ export default async function AdminWaitlist({ searchParams }: { searchParams: Pr
             <option value="ACTIVE">Active</option>
             <option value="DECLINED">Declined</option>
           </Select>
-          <button type="submit" className={btn}>
+          <FilterButton className={btn}>
             Filter
-          </button>
+          </FilterButton>
           {filtered && (
             <Link href="/app/admin/waitlist" className={btnGhost}>
               Clear

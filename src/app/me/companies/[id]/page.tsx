@@ -13,6 +13,62 @@ import { loadUserConfig } from "@/lib/config";
 import { db } from "@/lib/db";
 import type { ScoreLine } from "@/lib/scoring";
 
+/** Older briefs are one paragraph: split it into the same sections by sentence (overview, weak spots, "Opportunity N", ability to pay). */
+function legacyBrief(text: string): string {
+  const s = text.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+(?=[A-Z])/);
+  const firstOpp = s.findIndex((x) => /^Opportunit(y|ies) \d/i.test(x));
+  if (firstOpp < 0) return s.length > 3 ? s.join("\n\n") : text;
+  let lastOpp = firstOpp;
+  s.forEach((x, i) => { if (/^Opportunit(y|ies) \d/i.test(x)) lastOpp = i; });
+  const weak = s.findIndex((x, i) => i < firstOpp && /weak/i.test(x));
+  const overview = s.slice(0, weak >= 0 ? weak : firstOpp);
+  const weakSpots = weak >= 0 ? s.slice(weak, firstOpp) : [];
+  const opps = s.slice(firstOpp, lastOpp + 1).map((x) => "- " + x.replace(/^Opportunit(y|ies) \d+\s*(is|:)?\s*/i, "").replace(/^./, (c) => c.toUpperCase()));
+  const pay = s.slice(lastOpp + 1);
+  return [
+    overview.length ? `## Overview\n${overview.join(" ")}` : "",
+    weakSpots.length ? `## Weak spots\n${weakSpots.join(" ")}` : "",
+    `## Opportunities\n${opps.join("\n")}`,
+    pay.length ? `## Can they pay?\n${pay.join(" ")}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+/** Shows the research brief: "## Heading" sections, "- " bullets (a "Title: text" bullet gets a bold title) and paragraphs. Older one-paragraph briefs still show as a paragraph. */
+function ResearchBrief({ text: stored }: { text: string }) {
+  const text = /^#{1,4}\s|^\s*[-*•]\s/m.test(stored) ? stored : legacyBrief(stored);
+  const blocks: { heading?: string; lines: string[] }[] = [{ lines: [] }];
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const h = line.match(/^#{1,4}\s+(.*)$/);
+    if (h) blocks.push({ heading: h[1], lines: [] });
+    else blocks[blocks.length - 1].lines.push(line);
+  }
+  return (
+    <div className="space-y-4 text-sm leading-relaxed">
+      {blocks.map((b, i) => {
+        const bullets = b.lines.filter((l) => /^[-*•]\s+/.test(l));
+        const paras = b.lines.filter((l) => !/^[-*•]\s+/.test(l));
+        if (!b.heading && !b.lines.length) return null;
+        return (
+          <section key={i}>
+            {b.heading && <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">{b.heading}</h3>}
+            {paras.map((p, j) => (
+              <p key={j} className="mb-1.5">{p}</p>
+            ))}
+            {bullets.length > 0 && (
+              <ul className="list-disc space-y-1.5 pl-5">
+                {bullets.map((l, j) => {
+                  const t = l.replace(/^[-*•]\s+/, "");
+                  const m = t.match(/^([^:]{2,60}):\s+(.*)$/);
+                  return <li key={j}>{m ? <><strong className="font-semibold">{m[1]}:</strong> {m[2]}</> : t}</li>;
+                })}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -74,7 +130,7 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
           </Card>
 
           <Card index={2} title="Research">
-            {c.research ? <p className="whitespace-pre-wrap text-sm leading-relaxed">{c.research}</p> : <p className="text-sm text-muted">Not researched yet.</p>}
+            {c.research ? <ResearchBrief text={c.research} /> :<p className="text-sm text-muted">Not researched yet.</p>}
             <form action={researchCompanyAction} className="mt-3 space-y-2">
               <input type="hidden" name="id" value={c.id} />
               <textarea name="extra" rows={3} placeholder="Optional: paste extra material (LinkedIn company page text, news article, annual report extract)…" className={input} />

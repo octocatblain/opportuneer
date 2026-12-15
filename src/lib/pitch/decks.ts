@@ -13,7 +13,7 @@ import { refreshAi } from "@/lib/ai/keys";
 import { writeDeck } from "@/lib/ai/tasks";
 import { htmlToPdf, STORAGE_DIR } from "@/lib/pdf";
 import { assertTrack, foundingOfferActive } from "@/lib/services";
-import { deckDocument, LAYOUTS, newSlideId, parseSlides, starterSlides, type DeckBrand, type DeckSlide, type Layout } from "@/lib/pitch/deck-render";
+import { deckDocument, ensureChart, LAYOUTS, newSlideId, parseSlides, starterSlides, type DeckBrand, type DeckSlide, type Layout } from "@/lib/pitch/deck-render";
 
 export const DECK_STATUSES: DeckStatus[] = ["DRAFT", "READY", "SENT"];
 export const DECK_STATUS_LABEL: Record<DeckStatus, string> = { DRAFT: "Draft", READY: "Ready", SENT: "Sent" };
@@ -106,7 +106,7 @@ async function generateDeckRun(userId: string, id: string) {
     previousProposal: docOf("PROPOSAL"),
     includeFoundingOffer: await foundingOfferActive(userId),
   });
-  const slides = parseSlides(r.data.slides.map((s) => ({ ...s, id: newSlideId() })));
+  const slides = ensureChart(parseSlides(r.data.slides.map((s) => ({ ...s, id: newSlideId() }))));
   await db.pitchDeck.update({ where: { id }, data: { slides: slides as unknown as Prisma.InputJsonValue, angle: r.data.angle.slice(0, 400), provider: r.provider, pdfPath: null } });
   if (opp) await db.activity.create({ data: { opportunityId: opp.id, type: "generated", message: `Pitch deck drafted: ${d.title} (${slides.length} slides, ${r.provider})` } });
   return { slides: slides.length };

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/nav-link";
 import { deleteFeedbackAction, markAllFeedbackReadAction, saveFeedbackNoteAction, setFeedbackStatusAction } from "@/app/feedback-actions";
 import { SubmitButton } from "@/components/submit-button";
+import { FilterButton } from "@/components/filter-button";
 import { Card, Chip, PageHeader, input } from "@/components/ui";
 import { requireSuper } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -91,9 +92,9 @@ export default async function AdminFeedback({ searchParams }: { searchParams: Pr
           {status && <input type="hidden" name="status" value={status} />}
           {kind && <input type="hidden" name="kind" value={kind} />}
           <input name="q" defaultValue={q} placeholder="Search message, note, name or email…" aria-label="Search feedback" className={`${input} max-w-md`} />
-          <button type="submit" className="rounded-md bg-paper px-4 text-sm font-medium text-ink-3 hover:bg-paper-2">
+          <FilterButton className="rounded-md bg-paper px-4 text-sm font-medium text-ink-3 hover:bg-paper-2" pending="Searching…">
             Search
-          </button>
+          </FilterButton>
           {(q || status || kind) && (
             <Link href="/app/admin/feedback" className="link self-center text-sm">
               Clear

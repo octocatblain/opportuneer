@@ -13,14 +13,14 @@ Never invent facts, employers, numbers, certifications or results that are not i
 
 export const JobExtract = z.object({
   title: z.string(),
-  companyName: z.string().nullable(),
-  companyWebsite: z.string().nullable().optional(),
-  location: z.string().nullable(),
+  companyName: z.string().nullish(),
+  companyWebsite: z.string().nullish(),
+  location: z.string().nullish(),
   remote: z.boolean(),
-  employment: z.string().nullable(),
-  salaryText: z.string().nullable(),
-  contactEmail: z.string().nullable().optional(),
-  contactName: z.string().nullable().optional(),
+  employment: z.string().nullish(),
+  salaryText: z.string().nullish(),
+  contactEmail: z.string().nullish(),
+  contactName: z.string().nullish(),
   description: z.string(),
 });
 
@@ -93,16 +93,16 @@ If you cannot find real matches, reply with [].`,
 // ---------- Company research ----------
 
 export const companyResearchSchema = () => z.object({
-  industry: z.enum(cfg().industries.map((i) => i.key) as [string, ...string[]]).nullable(),
-  location: z.string().nullable(),
-  employees: z.number().int().nullable(),
-  revenueNote: z.string().nullable(),
-  aiMaturity: z.number().int().min(1).max(5).nullable(),
-  growthSignals: z.string().nullable(),
-  recurringNeeds: z.string().nullable(),
-  contactName: z.string().nullable(),
-  contactEmail: z.string().nullable(),
-  contactRole: z.string().nullable(),
+  industry: z.enum(cfg().industries.map((i) => i.key) as [string, ...string[]]).nullish(),
+  location: z.string().nullish(),
+  employees: z.number().int().nullish(),
+  revenueNote: z.string().nullish(),
+  aiMaturity: z.number().int().min(1).max(5).nullish(),
+  growthSignals: z.string().nullish(),
+  recurringNeeds: z.string().nullish(),
+  contactName: z.string().nullish(),
+  contactEmail: z.string().nullish(),
+  contactRole: z.string().nullish(),
   research: z.string(),
 });
 
@@ -125,7 +125,15 @@ Return:
 - growthSignals: separate signals with semicolons (new branches, funding, hiring, tenders, new products), or null
 - recurringNeeds: ongoing work that the services listed in <our_services> could own, separated by semicolons (for example support load, reporting, content, bookkeeping, design, integrations, maintenance), or null
 - contactName / contactEmail / contactRole: only if present in the material
-- research: 5-7 sentence brief: what they do, where they are weak (operations, systems, data, website, marketing, customer service), 3 concrete opportunities that the services in <our_services> could address for this company and its industry, and anything that suggests they can or cannot pay.
+- research: a short brief in plain text (no bold, no tables) using EXACTLY these section headings, each on its own line starting with "## ", with a blank line between sections:
+## Overview
+2-3 sentences: what they do, size and footprint. Flag any contradictions in the evidence.
+## Weak spots
+3-5 lines, each starting with "- ": operations, systems, data, website, marketing, customer service.
+## Opportunities
+Exactly 3 lines, each starting with "- " and in the form "Short title: what the services in <our_services> could do for them and why".
+## Can they pay?
+1-2 sentences on evidence that they can or cannot pay, and a suggested first step.
 
 <our_services>${ourServices() || "general consulting and delivery services"}</our_services>
 
@@ -326,7 +334,18 @@ export const DeckDraft = z.object({
   slides: z
     .array(
       z.object({
-        layout: z.enum(["title", "bullets", "stat", "statement", "pricing", "cta"]),
+        // Models sometimes write "Title", "stats", "call to action" etc.: map what we can, and fall back to a plain bullets slide.
+        layout: z.preprocess((v) => {
+          const x = String(v ?? "").trim().toLowerCase();
+          if (/^(title|bullets|stat|chart|statement|pricing|cta)$/.test(x)) return x;
+          if (/chart|graph|bar|trend/.test(x)) return "chart";
+          if (/stat|number|metric|outcome/.test(x)) return "stat";
+          if (/pric|package|invest|cost/.test(x)) return "pricing";
+          if (/cta|call|next/.test(x)) return "cta";
+          if (/title|cover|intro/.test(x)) return "title";
+          if (/statement|quote|situation/.test(x)) return "statement";
+          return "bullets";
+        }, z.enum(["title", "bullets", "stat", "chart", "statement", "pricing", "cta"])),
         title: z.string(),
         subtitle: z.string().default(""),
         bullets: z.array(z.string()).default([]),
@@ -362,7 +381,7 @@ Decks are short, visual and specific: one idea per slide, at most 5 short points
     prompt: `Build a deck titled "${input.title}"${input.prospect ? ` for ${input.prospect}` : " (a general capabilities deck: no single prospect)"}.
 Audience and goal: ${input.audience || "the decision maker; goal: agree a free 30-minute scoping call"}.
 ${input.brief ? `Owner's brief (follow it): ${input.brief}\n` : ""}
-Use 8-12 slides in this order, adapting titles to the prospect:
+Use 8-12 slides (always include the "chart" slide) in this order, adapting titles to the prospect. Each slide's "layout" must be exactly one of: title, bullets, stat, chart, statement, pricing, cta (lowercase).
 1. "title": deck title; subtitle = the promise in one line; bullets = short tags (prospect name, month and year).
 2. "statement": where they are today, from the research (subtitle = one strong sentence).
 3. "bullets": the problems or missed opportunities, framed in what their leaders care about (money, risk, time, reputation).
@@ -371,6 +390,7 @@ Use 8-12 slides in this order, adapting titles to the prospect:
 6. "stat": 2-4 expected outcomes as "value | label". Only use numbers you can justify from the research or as clearly labelled estimates ("est."); never invent past client results.
 7. "bullets": why ${c.name} (how we work: ${c.terms.slice(0, 3).join("; ") || "weekly demos, client owns the work"}).
 8. "pricing": 1-4 packages as "name | price | what it includes", using the prices below exactly in ${cur}; custom work says "quoted after scoping".
+7b. "chart": a bar chart comparing 2-5 numbers that matter to them (for example hours per week today vs with us, cost today vs after). subtitle = what the numbers measure and the unit; bullets = "label | number" with a plain number or percentage (e.g. "Today | 40", "With us | 12"). Label estimates as "est." in the subtitle; never invent past client results.
 9. "bullets": timeline.
 10. "cta": the next step${input.includeFoundingOffer ? ` (mention the founding-client offer: ${c.foundingOffer.text})` : ""}; bullets = ${cfg().profile.name}, ${cfg().profile.phone}, ${c.website}.
 "notes" on each slide: 1-3 sentences of speaker notes. "angle": one sentence naming the angle you chose.

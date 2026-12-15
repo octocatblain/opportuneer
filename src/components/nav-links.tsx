@@ -1,6 +1,7 @@
 "use client";
 
 import { FeedbackButton } from "@/components/feedback-button";
+import { SubmitButton } from "@/components/submit-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import Link from "@/components/nav-link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -202,9 +203,9 @@ export function AppShell({ children, admin = false, owner = false, name, email, 
               <div className="truncate text-xs text-muted">{owner ? "Owner" : admin ? "Administrator" : "Member"}</div>
             </div>
             <form action={logoutAction}>
-              <button type="submit" title="Sign out" aria-label="Sign out" className="grid h-8 w-8 place-items-center rounded text-muted hover:bg-paper hover:text-ink">
+              <SubmitButton title="Sign out" ariaLabel="Sign out" pending="…" className="grid h-8 w-8 place-items-center rounded text-muted hover:bg-paper hover:text-ink disabled:opacity-60">
                 <Icon name="out" />
-              </button>
+              </SubmitButton>
             </form>
           </div>
         </div>

@@ -94,7 +94,7 @@ export default async function AdminUser({ params, searchParams }: { params: Prom
               </a>
               <form action={adminSignOutUserAction}>
                 <input type="hidden" name="id" value={user.id} />
-                <button className={btnGhost}>Sign out everywhere</button>
+                <SubmitButton className={btnGhost} pending="Signing out…">Sign out everywhere</SubmitButton>
               </form>
             </div>
             {(

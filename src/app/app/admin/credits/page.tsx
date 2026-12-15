@@ -3,6 +3,7 @@ import { Select } from "@/components/select";
 import Link from "@/components/nav-link";
 import { bulkGrantAction, grantCreditsAction } from "@/app/credit-actions";
 import { SubmitButton } from "@/components/submit-button";
+import { FilterButton } from "@/components/filter-button";
 import { btn, btnGhost, Card, Chip, Empty, Flash, input, PageHeader, pageParam, Pagination } from "@/components/ui";
 import { BarList, DailyBars } from "@/components/usage-charts";
 import { requireSuper } from "@/lib/auth";
@@ -292,7 +293,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
             <input name="from" type="date" defaultValue={sp.from ?? ""} className={input} aria-label="From date" />
             <input name="to" type="date" defaultValue={sp.to ?? ""} className={input} aria-label="To date" />
             <div className="flex gap-2">
-              <button className={btn}>Filter</button>
+              <FilterButton className={btn}>Filter</FilterButton>
               {Object.keys(base).length > 0 && (
                 <Link href="/app/admin/credits#ledger" className={btnGhost}>
                   Clear
