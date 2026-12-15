@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { adminDeleteUserAction, adminSignOutUserAction, adminUpdateUserAction } from "@/app/profile-actions";
 import { SubmitButton } from "@/components/submit-button";
@@ -11,7 +11,6 @@ import { grantCreditsAction, saveCreditOverridesAction } from "@/app/credit-acti
 import { ACTION_LABEL, actionLabel, LOT_LABEL, MEMBER_ACTIONS, parseOverrides, usageSummary } from "@/lib/credits";
 import { cfg } from "@/lib/config";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin: user content" };
 
 type SP = { tab?: string; page?: string; ok?: string; error?: string };

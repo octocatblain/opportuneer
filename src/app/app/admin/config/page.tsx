@@ -7,7 +7,6 @@ import { aiStatus } from "@/lib/ai";
 import { CONFIG_SECTIONS, loadConfig } from "@/lib/config";
 import { foundingOfferActive } from "@/lib/services";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin: configuration" };
 
 export default async function AdminConfig({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -57,15 +56,14 @@ export default async function AdminConfig({ searchParams }: { searchParams: Prom
               ))}
             </li>
             <li>
-              Order tried: <b>{ai.order.join(", then ")}</b>
-              {ai.order[0] === "mock" && <span className="text-warn-ink"> (add a key to .env to get real drafts)</span>}
+              Provider in use: <b>{ai.order[0]}</b>
+              {ai.order[0] === "mock" && <span className="text-warn-ink"> (add an API key in My Workspace → AI usage to get real drafts)</span>}
             </li>
           </ul>
-          <p className="mt-2 text-xs text-muted">Every provider with a key in .env is used: AI_PROVIDERS sets the order, and a keyed provider it leaves out is tried after the listed ones. API keys stay in .env. Model prices, search prices and monthly provider budgets (budgetsKes, 0 = none) are in section &quot;ai&quot; below; a provider over its budget is skipped until the 1st.</p>
+          <p className="mt-2 text-xs text-muted">Providers, API keys, models and the daily call limit are managed in My Workspace → AI usage (stored in the database). Model prices, search prices and monthly provider budgets (budgetsKes, 0 = none) are in section &quot;ai&quot; below; a provider over its budget is skipped until the 1st.</p>
           {ai.gemini && (
             <p className="mt-2 text-xs text-warn-ink">
-              Gemini&apos;s free tier may let Google use prompts (including your CV details) to improve its products. Keep it last in AI_PROVIDERS once you
-              have a paid key, or remove it from the list.
+              Gemini&apos;s free tier may let Google use prompts (including your CV details) to improve its products. Use a paid provider as the primary once you have a paid key, or delete its key.
             </p>
           )}
         </Card>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { registerAction } from "@/app/auth-actions";
 import { GoogleIcon } from "@/components/brand-icons";
 import { SubmitButton } from "@/components/submit-button";

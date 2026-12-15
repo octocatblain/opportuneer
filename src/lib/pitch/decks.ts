@@ -9,6 +9,7 @@ import { cfg, loadConfig, runForUser } from "@/lib/config";
 import { db } from "@/lib/db";
 import { withCredits } from "@/lib/credits";
 import { providerChain } from "@/lib/ai";
+import { refreshAi } from "@/lib/ai/keys";
 import { writeDeck } from "@/lib/ai/tasks";
 import { htmlToPdf, STORAGE_DIR } from "@/lib/pdf";
 import { assertTrack, foundingOfferActive } from "@/lib/services";
@@ -57,7 +58,7 @@ export async function getDeck(userId: string, id: string) {
 }
 
 /** A new deck with a starter outline. Links to a company (and that company's open pitch, if any). */
-export async function createDeck(userId: string, input: { title: string; companyId?: string | null; audience?: string | null; brief?: string | null }) {
+export async function createDeck(userId: string, input: { title: string; companyId?: string | null; audience?: string | null; brief?: string | null; outline?: string | null }) {
   await owner(userId);
   await loadConfig();
   const company = input.companyId ? await db.company.findFirst({ where: { id: input.companyId, userId } }) : null;
@@ -73,7 +74,7 @@ export async function createDeck(userId: string, input: { title: string; company
       opportunityId: pitch?.id ?? null,
       audience: input.audience?.slice(0, 400) || null,
       brief: input.brief?.slice(0, 2000) || null,
-      slides: starterSlides(company?.name ?? null, brand.company) as unknown as Prisma.InputJsonValue,
+      slides: starterSlides(company?.name ?? null, brand.company, input.outline ?? undefined) as unknown as Prisma.InputJsonValue,
     },
   });
 }
@@ -88,7 +89,8 @@ export function generateDeck(userId: string, id: string) {
 
 async function generateDeckRun(userId: string, id: string) {
   const d = await ownDeck(userId, id);
-  if (providerChain()[0].name === "mock") throw new Error("No AI key configured: add GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY or DEEPSEEK_API_KEY to .env and restart the app.");
+  await refreshAi();
+  if (providerChain()[0].name === "mock") throw new Error("No AI key configured: add one under My Workspace → AI usage, or in .env.");
   const company = d.companyId ? await db.company.findFirst({ where: { id: d.companyId, userId } }) : null;
   const opp = d.opportunityId ? await db.opportunity.findFirst({ where: { id: d.opportunityId, userId }, include: { documents: { orderBy: { createdAt: "desc" } } } }) : null;
   const docOf = (kind: string) => opp?.documents.find((x) => x.kind === kind)?.content ?? null;

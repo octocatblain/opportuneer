@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { Prisma } from "@prisma/client";
 import { Card, Chip, Empty, input, OppRow, PAGE_SIZE, PageHeader, pageParam, Pagination, Segmented, STAGE_LABEL } from "@/components/ui";
 import { requireWorkspace } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db, getSetting } from "@/lib/db";
 import { wsBase, type Ws } from "@/lib/workspaces";
 
 export async function jobsMetadata({ searchParams }: { searchParams: Promise<{ view?: string; q?: string }> }): Promise<Metadata> {
@@ -18,8 +18,15 @@ export async function JobsView({ ws, searchParams }: { ws: Ws; searchParams: Pro
 
   const sp = await searchParams;
   const view = sp.view ?? "new";
+  // "New" is what the latest scan brought in (newest scan first, best fit first within it); older jobs live under "All".
+  const lastScan = await getSetting<{ startedAt?: string; at: string } | null>(`lastScan:${user.id}`, null);
+  const since = lastScan ? new Date(lastScan.startedAt ?? lastScan.at) : null;
   const stageFilter =
-    view === "archived" ? { stage: "ARCHIVED" as const } : view === "all" ? {} : { stage: { in: ["FOUND" as const, "SHORTLISTED" as const] } };
+    view === "archived"
+      ? { stage: "ARCHIVED" as const }
+      : view === "all"
+        ? {}
+        : { stage: { in: ["FOUND" as const, "SHORTLISTED" as const] }, ...(since ? { createdAt: { gte: since } } : {}) };
   const where: Prisma.OpportunityWhereInput = {
       userId: user.id,
       track: "JOB" as const,
@@ -30,7 +37,7 @@ export async function JobsView({ ws, searchParams }: { ws: Ws; searchParams: Pro
   const page = Math.min(pageParam(sp.page), Math.max(1, Math.ceil(total / PAGE_SIZE)));
   const jobs = await db.opportunity.findMany({
     where,
-    orderBy: [{ fitScore: "desc" }, { createdAt: "desc" }],
+    orderBy: view === "new" ? [{ fitScore: "desc" }, { createdAt: "desc" }] : [{ createdAt: "desc" }, { fitScore: "desc" }],
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
     include: { company: { select: { name: true } } },
@@ -51,14 +58,14 @@ export async function JobsView({ ws, searchParams }: { ws: Ws; searchParams: Pro
       />
       <Segmented
         items={[
-          ["new", "New & shortlisted"],
+          ["new", "New from last scan"],
           ["all", "All"],
           ["archived", "Auto-archived (pay, location or unclear post)"],
         ].map(([v, l]) => ({ href: `${base}/jobs?view=${v}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`, label: l, active: view === v }))}
       />
       <Card>
         {jobs.length === 0 ? (
-          <Empty>No jobs here yet.</Empty>
+          <Empty>{view === "new" && since ? `No new jobs from the last scan (${new Date(lastScan!.at).toLocaleString("en-GB")}). Older jobs are under All.` : "No jobs here yet."}</Empty>
         ) : (
           <div className="divide-y divide-rule">
             {jobs.map((o) => (

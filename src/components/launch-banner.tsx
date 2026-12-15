@@ -1,5 +1,5 @@
 import { Caveat } from "next/font/google";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { Motion } from "@/components/gsap-motion";
 import { BrandMark } from "@/components/brand-mark";
 

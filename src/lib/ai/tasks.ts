@@ -59,6 +59,37 @@ Rules:
   return { about: text === "NOT_FOUND" || text.startsWith("NOT_FOUND") ? null : text, sources: r.sources, model: r.model };
 }
 
+// ---------- Prospect discovery (live web search) ----------
+
+const Prospects = z.array(z.object({ name: z.string().min(2).max(120), website: z.string().max(200).nullish(), location: z.string().max(120).nullish(), why: z.string().max(400).nullish() }));
+
+/** Real companies in one industry that could buy the account's services, from a live web search. Never invents: returns fewer (or none) when unsure. */
+export async function findProspects(input: { industryLabel: string; keywords: string[]; region?: string; offer: string; exclude: string[]; count: number }) {
+  const r = await generateGroundedText({
+    system: "You find real, currently operating companies for a business-development search. Use web search and report only companies you actually found in the results. Never invent a company, website or detail.",
+    prompt: `Find up to ${input.count} real companies in this industry: ${input.industryLabel}${input.keywords.length ? ` (related terms: ${input.keywords.slice(0, 8).join(", ")})` : ""}${input.region ? `, based in or operating in ${input.region}` : ""}.
+
+They should be established small or mid-sized organisations that could plausibly buy: ${input.offer || "consulting, software and delivery services"}. Prefer companies with a working website and a visible need (manual processes, weak systems, growth, hiring).
+
+Do NOT include any of these (already in the list): ${input.exclude.slice(0, 150).join("; ") || "none"}.
+
+Reply with ONLY a JSON array, no prose, no markdown fences:
+[{"name": "Company name", "website": "example.com or null", "location": "town, country or null", "why": "one sentence: what they do and why they are a fit"}]
+If you cannot find real matches, reply with [].`,
+    maxTokens: 4000,
+  });
+  const body = r.text.replace(/```(?:json)?/g, "");
+  const start = body.indexOf("[");
+  const end = body.lastIndexOf("]");
+  if (start < 0 || end < start) return { prospects: [] as z.infer<typeof Prospects>, sources: r.sources };
+  try {
+    const parsed = Prospects.safeParse(JSON.parse(body.slice(start, end + 1)));
+    return { prospects: parsed.success ? parsed.data : [], sources: r.sources };
+  } catch {
+    return { prospects: [] as z.infer<typeof Prospects>, sources: r.sources };
+  }
+}
+
 // ---------- Company research ----------
 
 export const companyResearchSchema = () => z.object({
@@ -137,6 +168,7 @@ ${input.cvBodyHtml}
 </cv_body>`,
     maxTokens: 32000,
     effort: "high",
+    area: "cv",
   });
   const changes = text.split(/CHANGES:/i)[1]?.trim() ?? "";
   return { bodyHtml: extractBody(text), changes, provider };
@@ -169,6 +201,7 @@ ${input.mentionCompany ? `Mention briefly that they run ${cfg().company.name}${c
 ${input.companyResearch ? `<company_research>${input.companyResearch}</company_research>` : ""}`,
     maxTokens: 6000,
     effort: "high",
+    area: "cover_letter",
   });
 }
 
@@ -254,6 +287,7 @@ ${serviceMenu()}
 <research>${input.research}</research>`,
     maxTokens: 8000,
     effort: "high",
+    area: "pitch",
   });
 }
 
@@ -270,6 +304,7 @@ Payment terms: ${cfg().company.terms.join("; ") || "to be agreed after the scopi
 <research>${input.research}</research>`,
     maxTokens: 6000,
     effort: "high",
+    area: "proposal",
   });
 }
 
@@ -349,5 +384,6 @@ ${input.previousPitch ? `<earlier_pitch_email>${input.previousPitch.slice(0, 400
 ${input.previousProposal ? `<earlier_proposal>${input.previousProposal.slice(0, 8000)}</earlier_proposal>` : ""}`,
     maxTokens: 10000,
     effort: "high",
+    area: "deck",
   });
 }

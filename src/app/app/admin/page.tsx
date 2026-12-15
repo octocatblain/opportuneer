@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { cookies } from "next/headers";
 import { inviteUserAction, regenerateInviteAction, revokeInviteAction } from "@/app/auth-actions";
 import { Legend, Meter, Metric, StackedBars, type BarDatum } from "@/components/dash";
@@ -9,7 +9,6 @@ import { requireSuper } from "@/lib/auth";
 import { spendStatus } from "@/lib/credits";
 import { db } from "@/lib/db";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin" };
 
 /**

@@ -64,17 +64,74 @@ export function parseSlides(v: unknown): DeckSlide[] {
 }
 
 /** A sensible starting structure for a blank deck. */
-export function starterSlides(prospect: string | null, company: string): DeckSlide[] {
-  const s = (layout: Layout, title: string, subtitle = "", bullets: string[] = [], notes = ""): DeckSlide => ({ id: newSlideId(), layout, title, subtitle, bullets, notes });
-  return [
-    s("title", prospect ? `${company} for ${prospect}` : company, "A short proposal", prospect ? [prospect] : []),
-    s("statement", "Where you are today", "One sentence on the situation and what it costs them."),
-    s("bullets", "What we propose", "", ["A low-risk first phase", "The bigger engagement it leads to", "Ongoing support"]),
-    s("stat", "What changes", "", ["X% | less manual work", "Y days | faster turnaround"]),
-    s("pricing", "Investment", "", ["Starter | price | what it includes"]),
-    s("cta", "Next step", "A free 30-minute call to scope the first phase.", []),
-  ];
+type SlideSeed = [layout: Layout, title: string, subtitle?: string, bullets?: string[]];
+type Outline = { id: string; name: string; description: string; slides: (prospect: string | null, company: string) => SlideSeed[] };
+
+/** The outlines a new deck can start from. Listed in the New deck panel; "proposal" is the default. */
+export const DECK_OUTLINES: Outline[] = [
+  {
+    id: "proposal",
+    name: "Proposal",
+    description: "A short, price-led proposal for a specific prospect.",
+    slides: (p, c) => [
+      ["title", p ? `${c} for ${p}` : c, "A short proposal", p ? [p] : []],
+      ["statement", "Where you are today", "One sentence on the situation and what it costs them."],
+      ["bullets", "What we propose", "", ["A low-risk first phase", "The bigger engagement it leads to", "Ongoing support"]],
+      ["stat", "What changes", "", ["X% | less manual work", "Y days | faster turnaround"]],
+      ["pricing", "Investment", "", ["Starter | price | what it includes"]],
+      ["cta", "Next step", "A free 30-minute call to scope the first phase."],
+    ],
+  },
+  {
+    id: "capabilities",
+    name: "Capabilities overview",
+    description: "Who you are and what you do, for a general audience.",
+    slides: (p, c) => [
+      ["title", p ? `${c} for ${p}` : c, "Capabilities overview", p ? [p] : []],
+      ["statement", "What we do", "One sentence on the problem you solve and for whom."],
+      ["bullets", "Our services", "", ["Service one", "Service two", "Service three"]],
+      ["stat", "Track record", "", ["N | projects delivered", "X% | repeat clients"]],
+      ["bullets", "How we work", "", ["Discovery", "Build", "Support"]],
+      ["cta", "Get in touch", "Let's talk about what you need."],
+    ],
+  },
+  {
+    id: "discovery",
+    name: "Intro and discovery",
+    description: "A light first-meeting deck that focuses on their problems.",
+    slides: (p, c) => [
+      ["title", p ? `${c} and ${p}` : c, "An introduction", p ? [p] : []],
+      ["statement", "What we have noticed", "What you saw in their business that prompted this conversation."],
+      ["bullets", "Questions we would like to explore", "", ["Where does time go today?", "What is hardest to scale?", "What has been tried before?"]],
+      ["bullets", "Where we could help", "", ["Idea one", "Idea two"]],
+      ["cta", "Next step", "A 30-minute discovery call."],
+    ],
+  },
+  {
+    id: "case",
+    name: "Case study",
+    description: "Lead with a past result, then show how it applies to them.",
+    slides: (p, c) => [
+      ["title", p ? `${c}: results for ${p}` : `${c}: results`, "A recent client story", p ? [p] : []],
+      ["statement", "The challenge", "What the client was struggling with."],
+      ["bullets", "What we did", "", ["Step one", "Step two", "Step three"]],
+      ["stat", "The result", "", ["X% | improvement", "Y weeks | to launch"]],
+      ["statement", p ? `What this could mean for ${p}` : "What this could mean for you", "How the same approach fits their situation."],
+      ["cta", "Next step", "A free 30-minute call to scope it."],
+    ],
+  },
+];
+
+export const DEFAULT_OUTLINE = DECK_OUTLINES[0].id;
+
+/** Slides for a blank deck from the chosen outline (falls back to the default). */
+export function starterSlides(prospect: string | null, company: string, outlineId: string = DEFAULT_OUTLINE): DeckSlide[] {
+  const o = DECK_OUTLINES.find((x) => x.id === outlineId) ?? DECK_OUTLINES[0];
+  return o.slides(prospect, company).map(([layout, title, subtitle = "", bullets = []]) => ({ id: newSlideId(), layout, title, subtitle, bullets, notes: "" }));
 }
+
+/** Slide titles of an outline, for listing it in the UI. */
+export const outlineTitles = (o: Outline) => o.slides(null, "").map((s) => s[1]);
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const split = (line: string) => line.split("|").map((x) => x.trim());

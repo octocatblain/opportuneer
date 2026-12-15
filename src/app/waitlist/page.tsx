@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Select } from "@/components/select";
+import Link from "@/components/nav-link";
 import Script from "next/script";
 import { joinWaitlistAction } from "@/app/waitlist-actions";
 import { CircleTick, Envelope, Hearts, NoteArrow, PaperPlane, Sparkle, Spiral, Squiggle } from "@/components/doodles";
@@ -109,26 +110,26 @@ export default async function Waitlist({ searchParams }: { searchParams: Promise
         </label>
         <label className="block text-sm">
           <span className="text-xs font-medium text-ink-3">I am a</span>
-          <select name="roleType" className={input} defaultValue="">
+          <Select name="roleType" className={input} defaultValue="">
             <option value="">Choose (optional)</option>
             {ROLE_TYPES.map(([k, l]) => (
               <option key={k} value={k}>
                 {l}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <div className="grid gap-3">
           <label className="block text-sm">
             <span className="text-xs font-medium text-ink-3">Your field</span>
-            <select name="occupation" className={input} defaultValue="">
+            <Select name="occupation" className={input} defaultValue="">
               <option value="">Choose (optional)</option>
               {OCCUPATIONS.map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
         <label className="block text-sm">

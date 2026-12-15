@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { BrandMark, Wordmark } from "@/components/brand-mark";
 import { Brand } from "@/components/brand-icons";
 import { btnSignal } from "@/components/ui";

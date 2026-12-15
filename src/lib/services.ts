@@ -12,6 +12,7 @@ import { parseSalary } from "@/lib/salary";
 import { matchTitleFamily, recommend, scoreCompany, scoreJob, shouldMentionCompany, type JobFit } from "@/lib/scoring";
 import {
   extractJob,
+  findProspects,
   researchCompany,
   researchCompanyProfile,
   tailorCv,
@@ -25,15 +26,19 @@ import { assembleHtml, loadCvParts } from "@/lib/cv";
 import { htmlToPdf, letterHtml, markdownHtml, STORAGE_DIR } from "@/lib/pdf";
 import { createDraft } from "@/lib/gmail";
 import { providerChain } from "@/lib/ai";
+import { refreshAi } from "@/lib/ai/keys";
 import { withAiContext } from "@/lib/ai/usage";
+import { setBusyStage, startBusy } from "@/lib/busy";
+import { decodeEntities } from "@/lib/text";
 
 /** Run an account-scoped function (first argument is the user id) inside that account's config. */
 function scoped<A extends [string, ...unknown[]], R>(fn: (...a: A) => Promise<R>) {
   return (...a: A): Promise<R> => runForUser(a[0], () => fn(...a));
 }
 
-function requireAI() {
-  if (providerChain()[0].name === "mock") throw new Error("No AI key configured: add GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY or DEEPSEEK_API_KEY to .env and restart the app.");
+async function requireAI() {
+  await refreshAi();
+  if (providerChain()[0].name === "mock") throw new Error("No AI key configured: add one under My Workspace → AI usage, or in .env.");
 }
 
 const slug = (s: string) =>
@@ -98,7 +103,7 @@ export async function aboutCompanyById(userId: string, id: string) {
   await loadConfig();
   const c = await db.company.findFirstOrThrow({ where: { id, userId }, include: { opportunities: { orderBy: { createdAt: "desc" }, take: 1, select: { title: true } } } });
   // Not charged in credits, but its real cost is logged against the account.
-  const r = await withAiContext({ userId }, () => researchCompanyProfile({ name: c.name, website: c.website, location: c.location, industry: c.industry, jobTitle: c.opportunities[0]?.title }));
+  const r = await withAiContext({ userId, task: "about" }, () => researchCompanyProfile({ name: c.name, website: c.website, location: c.location, industry: c.industry, jobTitle: c.opportunities[0]?.title }));
   if (!r.about) throw new Error(`Couldn't confidently identify "${c.name}" on the web. Add its website on the company page and try again.`);
   await db.company.update({ where: { id }, data: { about: r.about, aboutSources: r.sources.slice(0, 6), aboutAt: new Date() } });
 }
@@ -123,7 +128,7 @@ export function researchCompanyById(userId: string, id: string, extraText = "") 
 async function researchCompanyByIdRunImpl(userId: string, id: string, extraText = "") {
   await assertTrack(userId, "PITCH");
   await loadConfig();
-  requireAI();
+  await requireAI();
   const c = await db.company.findFirstOrThrow({ where: { id, userId } });
   let text = `${c.notes ?? ""}\n${extraText}`;
   if (c.website) {
@@ -164,7 +169,9 @@ function fitJson(fit: JobFit) {
   return fit as unknown as Prisma.InputJsonValue;
 }
 
-async function saveJobImpl(userId: string, raw: RawJob, contact?: { name?: string | null; email?: string | null; website?: string | null }) {
+async function saveJobImpl(userId: string, rawIn: RawJob, contact?: { name?: string | null; email?: string | null; website?: string | null }) {
+  // Job boards often send titles with HTML entities ("Data Science &amp; AI"); store them as plain text.
+  const raw: RawJob = { ...rawIn, title: decodeEntities(rawIn.title), companyName: decodeEntities(rawIn.companyName), location: rawIn.location ? decodeEntities(rawIn.location) : rawIn.location };
   await assertTrack(userId, "JOB");
   await loadConfig();
   const existing = await db.opportunity.findUnique({ where: { userId_source_sourceId: { userId, source: raw.source, sourceId: raw.sourceId } } });
@@ -266,6 +273,7 @@ export async function runScan(userId: string) {
 }
 
 async function doScanImpl(userId: string) {
+  const startedAt = new Date().toISOString();
   await loadConfig();
   const counts: Record<string, { fetched: number; matched: number; added: number }> = {};
   const errors: string[] = [];
@@ -285,9 +293,69 @@ async function doScanImpl(userId: string) {
       errors.push(`${name}: ${(e as Error).message}`);
     }
   }
-  const result = { at: new Date().toISOString(), counts, errors };
+  const result = { startedAt, at: new Date().toISOString(), counts, errors };
   await setSetting(`lastScan:${userId}`, result);
   return result;
+}
+
+/** At most this many industries are searched per click, so one scan stays within a minute or two. */
+export const DISCOVER_MAX_INDUSTRIES = 5;
+const DISCOVER_PER_INDUSTRY = 8;
+
+/**
+ * Owner only: search the web for new prospects in the account's target industries (or one of them) and add the ones not
+ * already on the list. Returns how many were added per industry.
+ */
+async function discoverCompaniesImpl(userId: string, industryKey?: string | null) {
+  await assertTrack(userId, "PITCH");
+  await requireAI();
+  await loadConfig();
+  const all = cfg().industries;
+  if (!all.length) throw new Error("Pick the industries to scan first (Industries to scan, on this page).");
+  const picked = industryKey ? all.filter((i) => i.key === industryKey) : all.slice(0, DISCOVER_MAX_INDUSTRIES);
+  if (!picked.length) throw new Error("That industry is not in your list.");
+
+  const existing = await db.company.findMany({ where: { userId }, select: { name: true } });
+  const known = new Set(existing.map((c) => c.name.trim().toLowerCase()));
+  const region = cfg().locations.country || cfg().profile.location || "";
+  const offer = [...new Set([...cfg().packages.map((p) => p.name), ...Object.values(cfg().serviceLines).flat()])].slice(0, 30).join(", ");
+
+  const release = startBusy(userId, "company scan");
+  try {
+    setBusyStage(userId, "Searching the web for companies", 1, 1);
+    const results = await Promise.allSettled(
+      picked.map((ind) => withAiContext({ userId, task: "scan" }, () => findProspects({ industryLabel: ind.label, keywords: ind.keywords, region, offer, exclude: [...known], count: DISCOVER_PER_INDUSTRY }))),
+    );
+    const byIndustry: { label: string; added: number }[] = [];
+    const errors: string[] = [];
+    for (let i = 0; i < picked.length; i++) {
+      const res = results[i];
+      let added = 0;
+      if (res.status === "rejected") {
+        errors.push(`${picked[i].label}: ${(res.reason as Error).message}`);
+      } else {
+        for (const p of res.value.prospects) {
+          const name = decodeEntities(p.name).trim();
+          const keyName = name.toLowerCase();
+          if (!name || known.has(keyName)) continue;
+          known.add(keyName);
+          const c = await upsertCompany(userId, name, {
+            website: p.website && !/^null$/i.test(p.website) ? p.website.replace(/^https?:\/\//i, "").replace(/\/$/, "") : null,
+            location: p.location && !/^null$/i.test(p.location) ? p.location : null,
+            industry: picked[i].key,
+            notes: `Found by the company scan (${picked[i].label}).${p.why ? ` ${p.why}` : ""} Check it is real and a fit before pitching.`,
+          });
+          await rescoreCompany(userId, c.id);
+          added++;
+        }
+      }
+      byIndustry.push({ label: picked[i].label, added });
+    }
+    const skipped = !industryKey && all.length > picked.length ? all.length - picked.length : 0;
+    return { byIndustry, errors, skipped, total: byIndustry.reduce((a, b) => a + b.added, 0) };
+  } finally {
+    release();
+  }
 }
 
 /** Paste a job description or a URL (LinkedIn: paste the text, not the link). */
@@ -298,7 +366,7 @@ export function importJob(userId: string, input: { text?: string; url?: string; 
 async function importJobRunImpl(userId: string, input: { text?: string; url?: string; source?: string }) {
   await assertTrack(userId, "JOB");
   await loadConfig();
-  requireAI();
+  await requireAI();
   let raw = input.text?.trim() ?? "";
   if (!raw && input.url) raw = await fetchPageText(input.url);
   if (!raw) throw new Error("Paste the job text or a URL.");
@@ -361,7 +429,7 @@ export function generateApplication(userId: string, id: string) {
 async function generateApplicationRunImpl(userId: string, id: string) {
   await assertTrack(userId, "JOB");
   await loadConfig();
-  requireAI();
+  await requireAI();
   const o = await db.opportunity.findFirstOrThrow({ where: { id, userId }, include: { company: true } });
   const companyName = o.company?.name ?? "the company";
   const mention = shouldMentionCompany(o.title, o.employment, o.description);
@@ -369,10 +437,12 @@ async function generateApplicationRunImpl(userId: string, id: string) {
   const date = new Date().toISOString().slice(0, 10);
   const base = `${o.id}/${date}-${slug(companyName)}`;
 
+  setBusyStage(userId, "Tailoring your CV", 1, 3);
   const tailored = await tailorCv({ cvFormat: cv.format, cvBodyHtml: cv.body, jobTitle: o.title, companyName, jobDescription: o.description ?? "", mentionCompany: mention });
   const cvPdf = await htmlToPdf(assembleHtml(cv.head, tailored.bodyHtml), `${base}-${slug(cfg().profile.name || "candidate")}-cv.pdf`);
   await saveDoc(id, "CV", tailored.bodyHtml, { pdfPath: cvPdf, provider: tailored.provider, subject: tailored.changes.slice(0, 1000) });
 
+  setBusyStage(userId, "Writing the cover letter", 2, 3);
   const letter = await writeCoverLetter({ cvText: cv.text, jobTitle: o.title, companyName, jobDescription: o.description ?? "", companyResearch: o.company?.research, mentionCompany: mention });
   const letterPdf = await htmlToPdf(
     letterHtml({
@@ -387,6 +457,7 @@ async function generateApplicationRunImpl(userId: string, id: string) {
   await saveDoc(id, "COVER_LETTER", letter.data.body, { subject: letter.data.subject, pdfPath: letterPdf, provider: letter.provider });
   await archiveCopy(letterPdf, `${date}-${slug(companyName)}-${slug(o.title)}-cover-letter.pdf`);
 
+  setBusyStage(userId, "Drafting the application email", 3, 3);
   const email = await writeApplicationEmail({ jobTitle: o.title, companyName, contactName: o.company?.contactName, coverLetter: letter.data.body });
   await saveDoc(id, "EMAIL", email.data.body, { subject: email.data.subject, provider: email.provider });
 
@@ -420,14 +491,16 @@ export function generatePitch(userId: string, id: string) {
 async function generatePitchRunImpl(userId: string, id: string) {
   await assertTrack(userId, "PITCH");
   await loadConfig();
-  requireAI();
+  await requireAI();
   const o = await db.opportunity.findFirstOrThrow({ where: { id, userId }, include: { company: true } });
   const c = o.company as Company;
   if (!c?.research) throw new Error("Research the company first (Companies → Research), so the pitch is specific.");
   const offer = await foundingOfferActive(userId);
+  setBusyStage(userId, "Writing the pitch email", 1, 2);
   const pitch = await writePitch({ companyName: c.name, research: c.research, contactName: c.contactName, contactRole: c.contactRole, includeFoundingOffer: offer, industry: c.industry });
   await saveDoc(id, "PITCH_EMAIL", pitch.data.body, { subject: pitch.data.subject, provider: pitch.provider });
 
+  setBusyStage(userId, "Writing the proposal", 2, 2);
   const proposal = await writeProposal({
     companyName: c.name,
     research: c.research,
@@ -457,7 +530,7 @@ export function generateFollowUp(userId: string, id: string) {
 
 async function generateFollowUpRunImpl(userId: string, id: string) {
   await loadConfig();
-  requireAI();
+  await requireAI();
   const o = await db.opportunity.findFirstOrThrow({ where: { id, userId }, include: { company: true, documents: { orderBy: { createdAt: "desc" } } } });
   const prev = o.documents.find((d) => d.kind === "EMAIL" || d.kind === "PITCH_EMAIL");
   if (!prev) throw new Error("No earlier email to follow up on.");
@@ -501,6 +574,7 @@ const researchCompanyByIdRun = scoped(researchCompanyByIdRunImpl);
 export const saveJob = scoped(saveJobImpl);
 export const rescoreJob = scoped(rescoreJobImpl);
 const doScan = scoped(doScanImpl);
+export const discoverCompanies = scoped(discoverCompaniesImpl);
 const importJobRun = scoped(importJobRunImpl);
 const generateApplicationRun = scoped(generateApplicationRunImpl);
 export const startPitch = scoped(startPitchImpl);

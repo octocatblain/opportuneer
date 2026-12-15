@@ -1,4 +1,5 @@
 import { removeResumeAction, saveBasicsAction, saveJobPrefsAction, savePitchPrefsAction, uploadResumeAction } from "@/app/kyc-actions";
+import { Select } from "@/components/select";
 import { SubmitButton } from "@/components/submit-button";
 import { btn, btnGhost, Card, input } from "@/components/ui";
 import type { Basics, JobPrefs, PitchPrefs } from "@/lib/kyc";
@@ -13,13 +14,13 @@ function CurrencySelect({ id, defaultValue }: { id: string; defaultValue: string
       <label htmlFor={id} className={label}>
         Currency
       </label>
-      <select id={id} name="currency" defaultValue={defaultValue} className={input}>
+      <Select id={id} name="currency" defaultValue={defaultValue} className={input}>
         {CURRENCIES.map((c) => (
           <option key={c} value={c}>
             {c}
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }

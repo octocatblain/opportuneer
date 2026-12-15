@@ -11,7 +11,6 @@ import { paystackConfigured } from "@/lib/paystack";
 import { kes, PLAN, priceLine, TOPUP } from "@/lib/plans";
 import { APP } from "@/lib/workspaces";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Usage and credits" };
 
 const date = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { confirmWaitlistAction } from "@/app/waitlist-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { btnSignal } from "@/components/ui";

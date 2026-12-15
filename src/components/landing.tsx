@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { Brand } from "@/components/brand-icons";
 import { Motion } from "@/components/gsap-motion";
 import { LaunchBanner } from "@/components/launch-banner";

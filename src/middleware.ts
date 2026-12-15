@@ -24,12 +24,44 @@ const LEGACY_CLIENT = /^\/client(?:\/(?:jobs|pitches|duo))?(\/.*)?$/;
 const LEGACY_FLAT = /^\/(pipeline|jobs|companies|opportunities|add|settings)(\/|$)/;
 const REMEMBER_EVERY_MS = 60 * 1000;
 
+// Short-lived per-process cache of the session lookup and the "onboarding finished" check, so each click does not
+// cost database round trips. Only sessions already known to be onboarded are served from it, and the front-door pages
+// (/, /login, /register, /onboarding) always look fresh, so sign-out and finishing setup are never delayed. A sign-out or role change takes effect within SESSION_TTL_MS; pages and actions still
+// re-check the session themselves (getUser/requireUser), so this only affects routing decisions.
+const SESSION_TTL_MS = 10_000;
+type Session = NonNullable<Awaited<ReturnType<typeof userForToken>>>;
+type Entry = { at: number; value: Session; onboarded?: boolean };
+const sessions = new Map<string, Entry>();
+
+async function cachedSession(token: string | undefined, fresh = false): Promise<{ session: Session | null; entry: Entry | null }> {
+  if (!token) return { session: null, entry: null };
+  const hit = sessions.get(token);
+  if (!fresh && hit?.onboarded && Date.now() - hit.at < SESSION_TTL_MS) return { session: hit.value, entry: hit };
+  const value = await userForToken(token);
+  if (!value) {
+    sessions.delete(token);
+    return { session: null, entry: null };
+  }
+  if (sessions.size > 500) for (const [k, v] of sessions) if (Date.now() - v.at >= SESSION_TTL_MS) sessions.delete(k);
+  const entry: Entry = { at: Date.now(), value };
+  sessions.set(token, entry);
+  return { session: value, entry };
+}
+
+/** True once the member has finished first-login setup (remembered for the life of the cache entry). */
+async function isOnboarded(user: Session["user"], entry: Entry | null) {
+  if (entry?.onboarded) return true;
+  const done = (await onboardingSteps(user)).length === 0;
+  if (entry && done) entry.onboarded = true;
+  return done;
+}
+
 /** A 404 that looks exactly like any unknown URL, so the private workspace does not reveal that it exists. */
 const hidden = (req: NextRequest) => NextResponse.rewrite(new URL("/__not-found", req.url), { status: 404 });
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  const session = await userForToken(req.cookies.get(SESSION_COOKIE)?.value);
+  const { session, entry } = await cachedSession(req.cookies.get(SESSION_COOKIE)?.value, pathname === "/" || pathname === "/login" || pathname === "/register" || pathname === "/onboarding");
 
   if (!session) {
     // The sign-up page exists only behind a valid invitation link.
@@ -54,7 +86,7 @@ export async function middleware(req: NextRequest) {
   }
 
   // First-login KYC: members finish onboarding before the Public Workspace opens; once done (or for admins) /onboarding leads home.
-  if (pathname === "/onboarding") return (await onboardingSteps(user)).length ? NextResponse.next() : go(homeFor(user, method));
+  if (pathname === "/onboarding") return (await isOnboarded(user, entry)) ? go(homeFor(user, method)) : NextResponse.next();
 
   // Old URLs.
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return go(`${ADMIN}${pathname.slice("/admin".length)}${search}`);
@@ -76,7 +108,7 @@ export async function middleware(req: NextRequest) {
   if (inApp(pathname)) {
     // Administrators have no job search in the Public Workspace: its admin area is their part of it.
     if (user.role === "SUPERUSER") return go(ADMIN);
-    if ((await onboardingSteps(user)).length) return go("/onboarding");
+    if (!(await isOnboarded(user, entry))) return go("/onboarding");
     return remember(req, user, pathname, NextResponse.next());
   }
 

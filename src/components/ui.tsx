@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { FlashToast } from "@/components/flash-toast";
 import { SourceLabel } from "@/components/brand-icons";
 import type { ScoreLine } from "@/lib/scoring";
@@ -138,7 +138,9 @@ export function Card({
   children,
   actions,
   tone = "light",
+  id,
 }: {
+  id?: string;
   title?: React.ReactNode;
   children: React.ReactNode;
   actions?: React.ReactNode;
@@ -146,7 +148,7 @@ export function Card({
   tone?: "light" | "dark";
 }) {
   return (
-    <section className={`rounded-md p-5 shadow-[var(--shadow-card)] ${tone === "dark" ? "bg-paper-2" : "bg-white"}`}>
+    <section id={id} className={`scroll-mt-24 rounded-md p-5 shadow-[var(--shadow-card)] ${tone === "dark" ? "bg-paper-2" : "bg-white"}`}>
       {(title || actions) && (
         <div className="mb-4 flex items-start justify-between gap-3">
           {title && <h2 className="text-lg font-semibold leading-tight text-ink">{title}</h2>}

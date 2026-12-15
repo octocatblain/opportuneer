@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Select } from "@/components/select";
+import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { createDeckAction, researchCompanyAction, startPitchAction, updateCompanyAction } from "@/app/pitch-actions";
 import { SubmitButton } from "@/components/submit-button";
@@ -12,7 +13,6 @@ import { loadUserConfig } from "@/lib/config";
 import { db } from "@/lib/db";
 import type { ScoreLine } from "@/lib/scoring";
 
-export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -122,28 +122,28 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
             <Field label="Website" name="website" value={c.website} />
             <label className="block">
               <span className="text-xs font-medium text-muted">Industry</span>
-              <select name="industry" defaultValue={c.industry ?? ""} className={input}>
+              <Select name="industry" defaultValue={c.industry ?? ""} className={input}>
                 <option value="">Other / unknown</option>
                 {industries.map((i) => (
                   <option key={i.key} value={i.key}>
                     {i.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <Field label="Location" name="location" value={c.location} />
             <Field label="Staff (estimate)" name="employees" value={c.employees?.toString()} type="number" />
             <Field label="Revenue / budget signal" name="revenueNote" value={c.revenueNote} />
             <label className="block">
               <span className="text-xs font-medium text-muted">AI maturity</span>
-              <select name="aiMaturity" defaultValue={c.aiMaturity?.toString() ?? ""} className={input}>
+              <Select name="aiMaturity" defaultValue={c.aiMaturity?.toString() ?? ""} className={input}>
                 <option value="">Unknown</option>
                 <option value="1">1: paper / Excel, no tech team</option>
                 <option value="2">2: basic systems, no automation</option>
                 <option value="3">3: some software, small IT team</option>
                 <option value="4">4: in-house dev team</option>
                 <option value="5">5: data / AI team</option>
-              </select>
+              </Select>
             </label>
             <Area label="Growth signals (one per line)" name="growthSignals" value={c.growthSignals} />
             <Area label="Recurring needs (one per line)" name="recurringNeeds" value={c.recurringNeeds} />

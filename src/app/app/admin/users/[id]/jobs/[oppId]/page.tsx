@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { JobDescription } from "@/components/job-description";
 import { Breakdown, Card, Chip, ReadOnlyNotice, ScoreHeadline, ScorePill, STAGE_LABEL } from "@/components/ui";
@@ -7,7 +7,6 @@ import { requireSuper } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { JobFit } from "@/lib/scoring";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin: member job" };
 
 const DOC_LABEL: Record<string, string> = { CV: "Tailored CV", COVER_LETTER: "Cover letter", EMAIL: "Application email", FOLLOW_UP: "Follow-up email" };

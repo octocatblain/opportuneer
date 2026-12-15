@@ -109,6 +109,8 @@ model Opportunity {
   @@index([userId])
   @@index([stage])
   @@index([fitScore])
+  @@index([userId, track, stage])
+  @@index([userId, createdAt])
 }
 
 model Document {
@@ -239,6 +241,7 @@ model AiCall {
   provider     String // claude | openai | deepseek | gemini
   model        String
   kind         String // text | research
+  task         String? // what it was for: a credit action (deck, pitch, research…), scan (company scan), about (company profile)
   inputTokens  Int      @default(0)
   outputTokens Int      @default(0)
   searches     Int      @default(0) // web searches billed separately
@@ -253,6 +256,7 @@ model AiCall {
   @@index([provider, createdAt])
   @@index([ledgerId])
   @@index([userId, createdAt])
+  @@index([userId, task])
 }
 
 model Feedback {
@@ -483,4 +487,17 @@ model PitchDeck {
 
   @@index([userId, updatedAt])
   @@index([companyId])
+}
+
+/// An AI provider API key added in the app (encrypted). The enabled key of a provider is used instead of the one in .env.
+model AiKey {
+  id        String   @id @default(cuid())
+  provider  String // claude | openai | deepseek | gemini
+  label     String
+  secret    String // AES-256-GCM, see src/lib/ai/keys.ts
+  last4     String
+  enabled   Boolean  @default(true) // one enabled key per provider
+  createdAt DateTime @default(now())
+
+  @@index([provider, enabled])
 }

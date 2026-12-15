@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Select } from "@/components/select";
+import Link from "@/components/nav-link";
 import { deleteWaitlistEntryAction, moveWaitlistEntryAction, setWaitlistStatusAction } from "@/app/waitlist-actions";
 import { CopyButton } from "@/components/copy-button";
 import { SubmitButton } from "@/components/submit-button";
@@ -8,7 +9,6 @@ import { requireSuper } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { COHORT_A_SIZE, COHORT_B_SIZE, waitlistCounts, waitlistWhere } from "@/lib/waitlist";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Waitlist" };
 
 const PER_PAGE = 25;
@@ -147,19 +147,19 @@ export default async function AdminWaitlist({ searchParams }: { searchParams: Pr
       <Card title={`Entries (${total}${filtered ? ` of ${all}` : ""})`}>
         <form method="get" className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto_auto]">
           <input name="q" defaultValue={sp.q ?? ""} placeholder="Search email, name, country, source" className={input} aria-label="Search" />
-          <select name="group" defaultValue={sp.group ?? ""} className={input} aria-label="Group">
+          <Select name="group" defaultValue={sp.group ?? ""} className={input} aria-label="Group">
             <option value="">All groups</option>
             <option value="A">Cohort A</option>
             <option value="B">Cohort B</option>
             <option value="PUBLIC">Public list</option>
-          </select>
-          <select name="status" defaultValue={sp.status ?? ""} className={input} aria-label="Status">
+          </Select>
+          <Select name="status" defaultValue={sp.status ?? ""} className={input} aria-label="Status">
             <option value="">Any status</option>
             <option value="WAITING">Waiting</option>
             <option value="INVITED">Invited</option>
             <option value="ACTIVE">Active</option>
             <option value="DECLINED">Declined</option>
-          </select>
+          </Select>
           <button type="submit" className={btn}>
             Filter
           </button>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { scanAction } from "@/app/actions";
 import { Gauge, Legend, Meter, Metric, StackedBars, type BarDatum } from "@/components/dash";
 import { SubmitButton } from "@/components/submit-button";
@@ -10,7 +10,7 @@ import { DECK_STATUS_LABEL } from "@/lib/pitch/decks";
 import { parseSlides } from "@/lib/pitch/deck-render";
 import { wsBase, type Ws } from "@/lib/workspaces";
 
-type Scan = { at: string; counts: Record<string, { fetched: number; matched: number; added: number }>; errors: string[] } | null;
+type Scan = { startedAt?: string; at: string; counts: Record<string, { fetched: number; matched: number; added: number }>; errors: string[] } | null;
 
 export const dashboardMetadata: Metadata = { title: "Dashboard" };
 

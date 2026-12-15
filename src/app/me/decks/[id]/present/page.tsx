@@ -5,7 +5,6 @@ import { requireOwner } from "@/lib/auth";
 import { deckBrand, getDeck } from "@/lib/pitch/decks";
 import { ME } from "@/lib/workspaces";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Present deck" };
 
 /** My Workspace: present a deck (keyboard navigation, speaker notes, full screen). */

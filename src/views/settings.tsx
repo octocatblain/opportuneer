@@ -3,7 +3,7 @@ import { disconnectGmailAction } from "@/app/actions";
 import { changeEmailAction, deleteOwnAccountAction, updateProfileAction } from "@/app/profile-actions";
 import { changePasswordAction, logoutAction, revokeOtherSessionsAction, revokeSessionAction } from "@/app/auth-actions";
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { Brand } from "@/components/brand-icons";
 import { currentSession, isSuper, requireWorkspace } from "@/lib/auth";
 import { ADMIN, wsBase, type Ws } from "@/lib/workspaces";
@@ -17,7 +17,7 @@ import { getSetting } from "@/lib/db";
 import { ATTACHMENT_TYPES, fmtBytes, kindShort } from "@/lib/feedback-shared";
 import { gmailAccount, gmailConfigured } from "@/lib/gmail";
 
-type Scan = { at: string; counts: Record<string, { fetched: number; matched: number; added: number }>; errors: string[] } | null;
+type Scan = { startedAt?: string; at: string; counts: Record<string, { fetched: number; matched: number; added: number }>; errors: string[] } | null;
 
 const sections = [
   ["account", "Account"],

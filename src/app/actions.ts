@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { startBusy } from "@/lib/busy";
 import { redirect } from "next/navigation";
 import type { Stage } from "@prisma/client";
 import { currentBase, isSuper, requireOwner, requireSuper, requireUser } from "@/lib/auth";
@@ -10,7 +11,7 @@ import { resetConfigSection, saveConfigSection } from "@/lib/config";
 import * as svc from "@/lib/services";
 
 /** Run a task; on failure, bounce back to the page with the error in the URL. */
-async function attempt(back: string, fn: () => Promise<unknown>, success?: string) {
+async function attempt(back: string, fn: () => Promise<unknown>, success?: string, hash = "") {
   let error: string | null = null;
   try {
     await fn();
@@ -21,7 +22,7 @@ async function attempt(back: string, fn: () => Promise<unknown>, success?: strin
   revalidatePath("/", "layout");
   const sep = back.includes("?") ? "&" : "?";
   if (error) redirect(`${back}${sep}error=${encodeURIComponent(error.slice(0, 500))}`);
-  if (success) redirect(`${back}${sep}ok=${encodeURIComponent(success)}`);
+  if (success) redirect(`${back}${sep}ok=${encodeURIComponent(success)}${hash}`);
 }
 
 /** Redirect prefix: My Workspace (/me) for the owner, the Public Workspace (/app) for members. */
@@ -92,8 +93,15 @@ export async function generateAction(form: FormData) {
   const what = str(form, "what");
   await attempt(
     `${base}/opportunities/${id}`,
-    () => (what === "pitch" ? requireOwner().then(() => svc.generatePitch(user.id, id)) : what === "followup" ? svc.generateFollowUp(user.id, id) : svc.generateApplication(user.id, id)),
-    "Drafts ready below",
+    async () => {
+      const release = startBusy(user.id, what === "pitch" ? "pitch" : what === "followup" ? "follow-up" : "application");
+      try {
+        await (what === "pitch" ? requireOwner().then(() => svc.generatePitch(user.id, id)) : what === "followup" ? svc.generateFollowUp(user.id, id) : svc.generateApplication(user.id, id));
+      } finally {
+        release();
+      }
+    },
+    what === "followup" ? "Follow-up drafted" : "Drafts ready",
   );
 }
 

@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { requireOwner } from "@/lib/auth";
 import { cfg, loadConfig } from "@/lib/config";
 import { db } from "@/lib/db";
 import { ADMIN, inMe, ME, resumePath } from "@/lib/workspaces";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Choose a workspace" };
 
 const ARROW = "M5 12h14M13 6l6 6-6 6";

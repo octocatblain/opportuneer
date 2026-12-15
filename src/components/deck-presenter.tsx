@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DECK_CSS, slideClass, slideInnerHtml, type DeckBrand, type DeckSlide } from "@/lib/pitch/deck-render";
 

@@ -9,6 +9,8 @@ import { redirect } from "next/navigation";
 import type { DeckStatus } from "@prisma/client";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { loadConfig } from "@/lib/config";
+import { formDefaults, getProfile, PRESET_INDUSTRIES, saveSection } from "@/lib/kyc";
 import { detectIndustry } from "@/lib/scoring";
 import * as svc from "@/lib/services";
 import * as decks from "@/lib/pitch/decks";
@@ -57,6 +59,38 @@ export async function addCompanyAction(form: FormData) {
     id = c.id;
   });
   redirect(`${base}/companies/${id}`);
+}
+
+/** Search the web for new prospects in the target industries (all of them, or the one chosen). */
+export async function discoverCompaniesAction(form: FormData) {
+  const user = await requireOwner();
+  const back = `${ME}/companies`;
+  let summary = "";
+  await attempt(back, async () => {
+    const r = await svc.discoverCompanies(user.id, str(form, "industry"));
+    summary = r.total
+      ? `Added ${r.total} new compan${r.total === 1 ? "y" : "ies"}: ${r.byIndustry.filter((x) => x.added).map((x) => `${x.added} in ${x.label}`).join("; ")}.`
+      : "No new companies found this time. Try another industry, or run it again later.";
+    if (r.skipped) summary += ` Searched the first ${svc.DISCOVER_MAX_INDUSTRIES} industries; pick one to scan the rest.`;
+    if (r.errors.length) summary += ` Some searches failed: ${r.errors.join("; ")}`;
+  });
+  redirect(`${back}?ok=${encodeURIComponent(summary.slice(0, 600))}`);
+}
+
+/** Change which industries are scanned for (and used to score prospects), keeping the rest of the agency profile as it is. */
+export async function saveTargetIndustriesAction(form: FormData) {
+  const user = await requireOwner();
+  const back = `${ME}/companies`;
+  await attempt(back, async () => {
+    const preset = new Set(PRESET_INDUSTRIES.map((i) => i.key));
+    const keys = form.getAll("industryKeys").map(String).filter((k) => preset.has(k));
+    const custom = raw(form, "customIndustries").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 15);
+    if (!keys.length && !custom.length) throw new Error("Pick at least one industry to scan.");
+    const row = await getProfile(user.id);
+    const cur = formDefaults(await loadConfig(), user, row).pitch;
+    await saveSection(user.id, "pitchPrefs", { ...cur, industryKeys: keys, customIndustries: custom });
+    await svc.rescoreAll(user.id).catch(() => null);
+  }, "Industries saved. The next scan uses them.");
 }
 
 export async function updateCompanyAction(form: FormData) {
@@ -114,7 +148,7 @@ export async function createDeckAction(form: FormData) {
   const back = str(form, "back") ?? `${ME}/decks`;
   let id = "";
   await attempt(back, async () => {
-    id = (await decks.createDeck(user.id, { title: str(form, "title") ?? "", companyId, audience: str(form, "audience"), brief: str(form, "brief") })).id;
+    id = (await decks.createDeck(user.id, { title: str(form, "title") ?? "", companyId, audience: str(form, "audience"), brief: str(form, "brief"), outline: str(form, "outline") })).id;
   });
   if (str(form, "mode") === "ai") {
     await attempt(`${ME}/decks/${id}`, () => decks.generateDeck(user.id, id), "Deck drafted. Review each slide, then export or present it.");

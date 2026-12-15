@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Select } from "@/components/select";
+import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { deleteDeckAction, duplicateDeckAction, exportDeckAction, generateDeckAction, slideOpAction, updateDeckAction, updateSlideAction } from "@/app/pitch-actions";
 import { DeckStyles, SlidePreview } from "@/components/slide-preview";
@@ -12,7 +13,6 @@ import { LAYOUT_HINT, LAYOUT_LABEL, LAYOUTS } from "@/lib/pitch/deck-render";
 import { deckBrand, DECK_STATUS_LABEL, DECK_STATUSES, getDeck } from "@/lib/pitch/decks";
 import { ME } from "@/lib/workspaces";
 
-export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -109,13 +109,13 @@ export default async function DeckEditor({ params, searchParams }: { params: Pro
           <form action={slideOpAction} className="flex gap-1 pt-1">
             <input type="hidden" name="id" value={deck.id} />
             <input type="hidden" name="op" value="add" />
-            <select name="layout" defaultValue="bullets" aria-label="Layout of the new slide" className={`${input} !py-1 text-xs`}>
+            <Select name="layout" defaultValue="bullets" aria-label="Layout of the new slide" className={`${input} !py-1 text-xs`}>
               {LAYOUTS.map((l) => (
                 <option key={l} value={l}>
                   {LAYOUT_LABEL[l]}
                 </option>
               ))}
-            </select>
+            </Select>
             <SubmitButton className={small} pending="…">
               Add
             </SubmitButton>
@@ -134,24 +134,24 @@ export default async function DeckEditor({ params, searchParams }: { params: Pro
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block text-xs font-medium text-ink-3">
                     Prospect
-                    <select name="companyId" defaultValue={deck.companyId ?? ""} className={`${input} mt-1`}>
+                    <Select name="companyId" defaultValue={deck.companyId ?? ""} className={`${input} mt-1`}>
                       <option value="">None (general)</option>
                       {companies.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <label className="block text-xs font-medium text-ink-3">
                     Status
-                    <select name="status" defaultValue={deck.status} className={`${input} mt-1`}>
+                    <Select name="status" defaultValue={deck.status} className={`${input} mt-1`}>
                       {DECK_STATUSES.map((s) => (
                         <option key={s} value={s}>
                           {DECK_STATUS_LABEL[s]}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 </div>
                 <label className="block text-xs font-medium text-ink-3">
@@ -252,13 +252,13 @@ export default async function DeckEditor({ params, searchParams }: { params: Pro
                   <input type="hidden" name="id" value={deck.id} />
                   <input type="hidden" name="slideId" value={s.id} />
                   <div className="grid grid-cols-[8.5rem_1fr] gap-2">
-                    <select name="layout" defaultValue={s.layout} aria-label="Layout" className={input}>
+                    <Select name="layout" defaultValue={s.layout} aria-label="Layout" className={input}>
                       {LAYOUTS.map((l) => (
                         <option key={l} value={l}>
                           {LAYOUT_LABEL[l]}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <input name="title" defaultValue={s.title} maxLength={160} placeholder="Title" aria-label="Title" className={`${input} font-medium`} />
                   </div>
                   <textarea name="subtitle" rows={2} maxLength={400} defaultValue={s.subtitle} placeholder="Subtitle or statement" aria-label="Subtitle" className={input} />

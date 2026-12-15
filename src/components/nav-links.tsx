@@ -2,12 +2,13 @@
 
 import { FeedbackButton } from "@/components/feedback-button";
 import { ThemeToggle } from "@/components/theme-toggle";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AddJobSheet } from "@/components/add-job-sheet";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { logoutAction } from "@/app/auth-actions";
+import { BusyGuard } from "@/components/busy-screen";
 import { BrandMark, Wordmark } from "@/components/brand-mark";
 import { btnSignal, input } from "@/components/ui";
 import { ADMIN, APP, CHOOSE, inAdmin as isAdminPath, inMe, ME } from "@/lib/workspaces";
@@ -68,7 +69,7 @@ export function AppShell({ children, admin = false, owner = false, name, email, 
   };
   // Collapsible sidebar: the user's choice is remembered, but opening a job in detail folds it away to give the page room.
   const [collapsed, setCollapsed] = useState(false);
-  const inDetail = /\/(opportunities|decks)\/[^/]+/.test(path);
+  const inDetail = /\/decks\/[^/]+/.test(path);
   useEffect(() => {
     if (inDetail) setCollapsed(true);
     else setCollapsed(localStorage.getItem("opp_sidebar") === "collapsed");
@@ -91,6 +92,7 @@ export function AppShell({ children, admin = false, owner = false, name, email, 
     { href: `${ME}/jobs`, label: "Jobs", icon: "jobs" },
     { href: `${ME}/companies`, label: "Companies", icon: "companies" },
     { href: `${ME}/decks`, label: "Pitch decks", icon: "decks" },
+    { href: `${ME}/usage`, label: "AI usage", icon: "credits" },
     { href: `${ME}/profile`, label: "Profile and offer", icon: "profile" },
     { href: `${ME}/settings`, label: "Settings", icon: "settings" },
   ];
@@ -129,6 +131,7 @@ export function AppShell({ children, admin = false, owner = false, name, email, 
 
   return (
     <div className="flex min-h-screen">
+      <BusyGuard />
       <aside data-app-shell className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-y-auto overflow-x-hidden border-r border-rule bg-white p-4 transition-[width] duration-200 lg:flex ${collapsed ? "w-[72px]" : "w-64"}`}>
         <div className={`mb-5 flex items-center ${collapsed ? "flex-col gap-3" : "justify-between"}`}>
           <Link href={home} title="Home" className="inline-flex items-center gap-2 py-1.5 text-sm font-semibold text-ink">

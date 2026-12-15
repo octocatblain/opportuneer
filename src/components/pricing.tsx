@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { BestValueSeal, ScribbleRing } from "@/components/doodles";
 import { Motion } from "@/components/gsap-motion";
 import { btn, btnSignal } from "@/components/ui";

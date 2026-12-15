@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Select } from "@/components/select";
+import Link from "@/components/nav-link";
 import { bulkGrantAction, grantCreditsAction } from "@/app/credit-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { btn, btnGhost, Card, Chip, Empty, Flash, input, PageHeader, pageParam, Pagination } from "@/components/ui";
@@ -10,7 +11,6 @@ import { ACTION_LABEL, actionLabel, ALL_ACTIONS, dailyCreditsUsed, spendStatus }
 import { AUDIENCE_LABEL, ledgerWhere, type LedgerFilter } from "@/lib/credits-admin";
 import { db } from "@/lib/db";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin: credits" };
 
 type SP = LedgerFilter & { ok?: string; error?: string; page?: string };
@@ -231,7 +231,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
         <div className="space-y-6">
           <Card tone="dark" title="Grant credits">
             <form action={grantCreditsAction} className="space-y-3">
-              <select name="userId" required className={input} aria-label="User" defaultValue="">
+              <Select name="userId" required className={input} aria-label="User" defaultValue="">
                 <option value="" disabled>
                   Choose a user
                 </option>
@@ -242,7 +242,7 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
                       {u.email}
                     </option>
                   ))}
-              </select>
+              </Select>
               <input name="credits" type="number" step="1" required placeholder="Credits (negative removes)" className={input} aria-label="Credits" />
               <input name="note" required maxLength={200} placeholder="Reason (shown in their history)" className={input} aria-label="Reason" />
               <input name="expiresDays" type="number" min={1} max={3650} step="1" placeholder="Expires after N days (blank = never)" className={input} aria-label="Expires after days" />
@@ -253,13 +253,13 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
           </Card>
           <Card title="Bulk grant">
             <form action={bulkGrantAction} className="space-y-3">
-              <select name="audience" required className={input} aria-label="Who gets the credits" defaultValue="all">
+              <Select name="audience" required className={input} aria-label="Who gets the credits" defaultValue="all">
                 {Object.entries(AUDIENCE_LABEL).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
                 ))}
-              </select>
+              </Select>
               <input name="credits" type="number" min={1} max={10000} step="1" required placeholder="Credits per account" className={input} aria-label="Credits per account" />
               <input name="note" required maxLength={200} placeholder="Reason (shown in each history)" className={input} aria-label="Reason" />
               <input name="expiresDays" type="number" min={1} max={3650} step="1" placeholder="Expires after N days (blank = never)" className={input} aria-label="Expires after days" />
@@ -282,13 +282,13 @@ export default async function AdminCredits({ searchParams }: { searchParams: Pro
         >
           <form method="get" action="/app/admin/credits#ledger" className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto_auto]">
             <input name="q" defaultValue={sp.q ?? ""} placeholder="Email or note" className={input} aria-label="Search by email or note" />
-            <select name="action" defaultValue={sp.action ?? ""} className={input} aria-label="Kind of movement">
+            <Select name="action" defaultValue={sp.action ?? ""} className={input} aria-label="Kind of movement">
               {ACTION_FILTERS.map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
                 </option>
               ))}
-            </select>
+            </Select>
             <input name="from" type="date" defaultValue={sp.from ?? ""} className={input} aria-label="From date" />
             <input name="to" type="date" defaultValue={sp.to ?? ""} className={input} aria-label="To date" />
             <div className="flex gap-2">

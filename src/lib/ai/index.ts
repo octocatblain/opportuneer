@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
 import type { z } from "zod";
 import { cfg } from "@/lib/config";
+import { aiKey, modelChoice, primaryProvider, refreshAi, usesStrongModel, type StrongArea } from "@/lib/ai/keys";
 import { dailyPaidLimit, paidCallsToday, providerSpendThisMonth, trackCall, type Tracked, type Usage } from "@/lib/ai/usage";
 
 export type GenerateOptions = {
@@ -12,13 +13,15 @@ export type GenerateOptions = {
   maxTokens?: number;
   /** How hard the model should think (Claude effort). */
   effort?: "low" | "medium" | "high";
+  /** The kind of writing this is. The provider's stronger model is used only for the areas switched on in the database. */
+  area?: StrongArea;
 };
 
 export interface AIProvider {
   name: string;
   available(): boolean;
-  /** The model a call with this effort will ask for (the answer may report another, e.g. after a fallback). */
-  model(effort: GenerateOptions["effort"]): string;
+  /** The model a call will ask for: the stronger one for the areas switched on, else the normal one. */
+  model(strong?: boolean): string;
   generate(opts: GenerateOptions): Promise<Tracked<string>>;
 }
 
@@ -34,20 +37,21 @@ const addUsage = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, out
 
 // ---------- Claude ----------
 const CLAUDE_DEFAULT_MODEL = "claude-sonnet-5-5";
-/** ANTHROPIC_MODEL for everything; ANTHROPIC_PREMIUM_MODEL (optional) for the high-effort writing tasks (CV, cover letter, pitch, proposal). */
-function claudeModel(effort: GenerateOptions["effort"]) {
-  const base = process.env.ANTHROPIC_MODEL || CLAUDE_DEFAULT_MODEL;
-  return effort === "high" ? process.env.ANTHROPIC_PREMIUM_MODEL || base : base;
+/** The model saved in the database for everything; its stronger model only for the writing areas switched on (CV, cover letter, pitch, proposal, deck). */
+function claudeModel(strong?: boolean) {
+  const c = modelChoice("claude");
+  const base = c.model || CLAUDE_DEFAULT_MODEL;
+  return strong ? c.premium || base : base;
 }
 
 const claude: AIProvider = {
   name: "claude",
-  available: () => Boolean(process.env.ANTHROPIC_API_KEY),
+  available: () => Boolean(aiKey("claude")),
   model: claudeModel,
-  async generate({ system, prompt, maxTokens = 32000, effort = "high" }) {
-    const client = new Anthropic();
+  async generate({ system, prompt, maxTokens = 32000, effort = "high", area }) {
+    const client = new Anthropic({ apiKey: aiKey("claude") });
     const stream = client.beta.messages.stream({
-      model: claudeModel(effort),
+      model: claudeModel(usesStrongModel(area)),
       max_tokens: maxTokens,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -67,14 +71,15 @@ const claude: AIProvider = {
 };
 
 // ---------- OpenAI ----------
+const openaiModel = () => modelChoice("openai").model || cfg().ai.openaiModel;
 const openai: AIProvider = {
   name: "openai",
-  available: () => Boolean(process.env.OPENAI_API_KEY),
-  model: () => cfg().ai.openaiModel,
+  available: () => Boolean(aiKey("openai")),
+  model: () => openaiModel(),
   async generate({ system, prompt, maxTokens = 32000 }) {
-    const client = new OpenAI();
+    const client = new OpenAI({ apiKey: aiKey("openai") });
     const res = await client.responses.create({
-      model: cfg().ai.openaiModel,
+      model: openaiModel(),
       instructions: system,
       input: prompt,
       max_output_tokens: maxTokens,
@@ -87,21 +92,23 @@ const openai: AIProvider = {
 // ---------- DeepSeek (OpenAI-compatible Chat Completions API) ----------
 // deepseek-flash (DeepSeek-V4.1-Flash) is the cheapest model; deepseek-v4-pro costs about 4x more.
 const DEEPSEEK_DEFAULT_MODEL = "deepseek-flash";
-/** DEEPSEEK_MODEL for everything; DEEPSEEK_PREMIUM_MODEL (optional, e.g. deepseek-v4-pro) for the high-effort writing tasks. */
-function deepseekModel(effort: GenerateOptions["effort"]) {
-  const base = process.env.DEEPSEEK_MODEL || DEEPSEEK_DEFAULT_MODEL;
-  return effort === "high" ? process.env.DEEPSEEK_PREMIUM_MODEL || base : base;
+/** The model saved in the database for everything; its stronger model only for the writing areas switched on. */
+function deepseekModel(strong?: boolean) {
+  const c = modelChoice("deepseek");
+  const base = c.model || DEEPSEEK_DEFAULT_MODEL;
+  return strong ? c.premium || base : base;
 }
 const deepseekBase = () => (process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(/\/+$/, "");
 
 const deepseek: AIProvider = {
   name: "deepseek",
-  available: () => Boolean(process.env.DEEPSEEK_API_KEY),
+  available: () => Boolean(aiKey("deepseek")),
   model: deepseekModel,
-  async generate({ system, prompt, maxTokens = 32000, effort = "high" }) {
-    const client = new OpenAI({ apiKey: process.env.DEEPSEEK_API_KEY, baseURL: deepseekBase(), timeout: 180_000 });
+  async generate({ system, prompt, maxTokens = 32000, area }) {
+    const strong = usesStrongModel(area);
+    const client = new OpenAI({ apiKey: aiKey("deepseek"), baseURL: deepseekBase(), timeout: 180_000 });
     const res = await client.chat.completions.create({
-      model: deepseekModel(effort),
+      model: deepseekModel(strong),
       max_tokens: maxTokens,
       messages: [
         { role: "system", content: system },
@@ -110,26 +117,28 @@ const deepseek: AIProvider = {
     });
     const text = res.choices[0]?.message?.content;
     if (!text) throw new Error(`DeepSeek returned no text (finish_reason: ${res.choices[0]?.finish_reason ?? "unknown"})`);
-    return { value: text, model: res.model || deepseekModel(effort), usage: { input: res.usage?.prompt_tokens ?? 0, output: res.usage?.completion_tokens ?? 0 } };
+    return { value: text, model: res.model || deepseekModel(strong), usage: { input: res.usage?.prompt_tokens ?? 0, output: res.usage?.completion_tokens ?? 0 } };
   },
 };
 
 // ---------- Gemini (free tier available via Google AI Studio) ----------
 const GEMINI_DEFAULT_MODELS = "gemini-flash-latest,gemini-3.8-flash,gemini-flash-lite-latest";
 function geminiModels() {
-  return (process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODELS).split(",").map((m) => m.trim()).filter(Boolean);
+  const chosen = modelChoice("gemini").model;
+  const fallbacks = GEMINI_DEFAULT_MODELS.split(",").map((m) => m.trim()).filter(Boolean);
+  return chosen ? [chosen] : fallbacks;
 }
 type GeminiUsage = { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } | undefined;
 const geminiUsage = (u: GeminiUsage): Usage => ({ input: u?.promptTokenCount ?? 0, output: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0) });
 
 const gemini: AIProvider = {
   name: "gemini",
-  available: () => Boolean(process.env.GEMINI_API_KEY),
+  available: () => Boolean(aiKey("gemini")),
   model: () => geminiModels()[0] ?? "gemini",
   async generate({ system, prompt, maxTokens = 32000 }) {
     // v1beta: the "-latest" aliases (e.g. gemini-flash-latest) and preview models only exist there, not on v1.
     // The timeout stops a request to an overloaded model from hanging; long CV/proposal writes still fit in it.
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: "v1beta", httpOptions: { timeout: 120_000 } });
+    const ai = new GoogleGenAI({ apiKey: aiKey("gemini"), apiVersion: "v1beta", httpOptions: { timeout: 120_000 } });
     // The free tier often returns 503 "high demand" on the bigger models, so try each model in GEMINI_MODEL in turn.
     const errors: string[] = [];
     for (const model of geminiModels()) {
@@ -194,15 +203,15 @@ function readMessagesResearch(blocks: unknown[]): { text: string; sources: Sourc
 
 /** Claude with the server-side web_search tool. Resumes when a long search turn pauses (stop_reason "pause_turn"). */
 async function claudeResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Tracked<Grounded>> {
-  const client = new Anthropic();
-  let model = claudeModel("medium");
+  const client = new Anthropic({ apiKey: aiKey("claude") });
+  let model = claudeModel(false);
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt }];
   const blocks: Anthropic.Beta.BetaContentBlock[] = [];
   let usage: Usage = { input: 0, output: 0, searches: 0 };
   for (let turn = 0; turn < 4; turn++) {
     const msg = await client.beta.messages
       .stream({
-        model: claudeModel("medium"),
+        model: claudeModel(false),
         max_tokens: Math.max(maxTokens, 16000), // thinking and search results share this budget
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
@@ -226,8 +235,8 @@ async function claudeResearch({ system, prompt, maxTokens }: ResearchOptions): P
 
 /** OpenAI with the Responses API web_search tool; sources are the url_citation annotations on the answer. */
 async function openaiResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Tracked<Grounded>> {
-  const res = await new OpenAI().responses.create({
-    model: cfg().ai.openaiModel,
+  const res = await new OpenAI({ apiKey: aiKey("openai") }).responses.create({
+    model: openaiModel(),
     instructions: system,
     input: prompt,
     max_output_tokens: Math.max(maxTokens, 16000), // reasoning tokens count against this
@@ -255,8 +264,8 @@ async function openaiResearch({ system, prompt, maxTokens }: ResearchOptions): P
  * whose response format (web_search_tool_result blocks and web_search_result_location citations) DeepSeek documents.
  */
 async function deepseekResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Tracked<Grounded>> {
-  const model = deepseekModel("medium");
-  const client = new Anthropic({ apiKey: process.env.DEEPSEEK_API_KEY, authToken: null, baseURL: `${deepseekBase()}/anthropic`, timeout: 180_000 });
+  const model = deepseekModel(false);
+  const client = new Anthropic({ apiKey: aiKey("deepseek"), authToken: null, baseURL: `${deepseekBase()}/anthropic`, timeout: 180_000 });
   const msg = await client.messages.create({
     model,
     max_tokens: Math.max(maxTokens, 8000),
@@ -272,7 +281,7 @@ async function deepseekResearch({ system, prompt, maxTokens }: ResearchOptions):
 
 /** Gemini with Google Search grounding; tries each model in GEMINI_MODEL in turn. */
 async function geminiResearch({ system, prompt, maxTokens }: ResearchOptions): Promise<Tracked<Grounded>> {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: "v1beta", httpOptions: { timeout: 120_000 } });
+  const ai = new GoogleGenAI({ apiKey: aiKey("gemini"), apiVersion: "v1beta", httpOptions: { timeout: 120_000 } });
   const errors: string[] = [];
   for (const model of geminiModels()) {
     try {
@@ -303,12 +312,13 @@ const researchers: Record<string, (opts: ResearchOptions) => Promise<Tracked<Gro
  * with its own search tool, tried in the same order as generateText.
  */
 export async function generateGroundedText(opts: { system: string; prompt: string; maxTokens?: number }): Promise<Grounded> {
+  await refreshAi();
   const chain = providerChain().filter((p) => researchers[p.name]);
   if (!chain.length) throw new Error("Web research needs an AI key in .env: ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY or GEMINI_API_KEY.");
   const errors: string[] = [];
   for (const p of chain) {
     try {
-      return await trackCall(p.name, "research", p.model("medium"), () => researchers[p.name]({ system: opts.system, prompt: opts.prompt, maxTokens: opts.maxTokens ?? 4000 }));
+      return await trackCall(p.name, "research", p.model(false), () => researchers[p.name]({ system: opts.system, prompt: opts.prompt, maxTokens: opts.maxTokens ?? 4000 }));
     } catch (e) {
       errors.push(`${p.name}: ${(e as Error).message.slice(0, 300)}`);
     }
@@ -334,28 +344,25 @@ const mock: AIProvider = {
 /** One provider call, logged with its real cost; paid providers stop at the daily cap and at their monthly budget. */
 async function callProvider(p: AIProvider, opts: GenerateOptions): Promise<string> {
   if (p.name === "mock") return (await p.generate(opts)).value;
-  return trackCall(p.name, "text", p.model(opts.effort ?? "high"), () => p.generate(opts));
+  return trackCall(p.name, "text", p.model(usesStrongModel(opts.area)), () => p.generate(opts));
 }
 
 const registry: Record<string, AIProvider> = { claude, openai, deepseek, gemini };
 const DEFAULT_ORDER = "claude,openai,deepseek,gemini";
 
 /**
- * Every provider that has an API key in .env, in the order set by AI_PROVIDERS. Providers with a key that AI_PROVIDERS
- * leaves out are still used, after the listed ones (in DEFAULT_ORDER), so adding a key is enough to turn a provider on.
- * To turn one off, remove its key.
+ * The one provider in use: the primary (chosen in the database), or the first provider with a key if none is chosen.
+ * There is no fallback to other providers: if it fails, the action fails.
  */
 export function providerChain(): AIProvider[] {
-  const listed = (process.env.AI_PROVIDERS || DEFAULT_ORDER)
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  const order = [...new Set([...listed, ...DEFAULT_ORDER.split(",")])];
-  const chain = order.map((n) => registry[n]).filter((p): p is AIProvider => Boolean(p?.available()));
-  return chain.length ? chain : [mock];
+  const first = primaryProvider();
+  // Only one provider is used at a time: the primary, or (if none is chosen or its key is gone) the first one that has a key.
+  const pick = (first && registry[first]?.available() ? registry[first] : DEFAULT_ORDER.split(",").map((n) => registry[n]).find((p) => p.available())) ?? mock;
+  return [pick];
 }
 
 export async function generateText(opts: GenerateOptions): Promise<{ text: string; provider: string }> {
+  await refreshAi();
   const errors: string[] = [];
   for (const p of providerChain()) {
     try {
@@ -382,6 +389,7 @@ export async function generateJson<T>(
   opts: GenerateOptions,
 ): Promise<{ data: T; provider: string; mock: boolean }> {
   const system = `${opts.system}\n\nReply with a single JSON object only. No prose before or after it.`;
+  await refreshAi();
   const errors: string[] = [];
   for (const p of providerChain()) {
     try {
@@ -398,6 +406,7 @@ export async function generateJson<T>(
 }
 
 export async function aiStatus() {
+  await refreshAi();
   const [paidToday, spent] = await Promise.all([paidCallsToday(), providerSpendThisMonth()]);
   return {
     claude: claude.available(),
@@ -405,11 +414,11 @@ export async function aiStatus() {
     deepseek: deepseek.available(),
     gemini: gemini.available(),
     order: providerChain().map((p) => p.name),
-    claudeModel: process.env.ANTHROPIC_MODEL || CLAUDE_DEFAULT_MODEL,
-    claudePremiumModel: process.env.ANTHROPIC_PREMIUM_MODEL || "",
-    openaiModel: process.env.OPENAI_MODEL || "gpt-5",
-    deepseekModel: process.env.DEEPSEEK_MODEL || DEEPSEEK_DEFAULT_MODEL,
-    deepseekPremiumModel: process.env.DEEPSEEK_PREMIUM_MODEL || "",
+    claudeModel: claudeModel(false),
+    claudePremiumModel: claudeModel(true),
+    openaiModel: openaiModel(),
+    deepseekModel: deepseekModel(false),
+    deepseekPremiumModel: deepseekModel(true),
     geminiModel: geminiModels().join(", "),
     paidCallsToday: paidToday,
     paidCallLimit: dailyPaidLimit(),

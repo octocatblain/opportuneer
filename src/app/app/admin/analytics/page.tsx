@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Select } from "@/components/select";
+import Link from "@/components/nav-link";
 import type { Prisma } from "@prisma/client";
 import { btn, btnGhost, Card, Chip, Empty, input, PageHeader, Pagination, pageParam } from "@/components/ui";
 import { requireSuper } from "@/lib/auth";
 import { db } from "@/lib/db";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin: analytics" };
 
 const RANGES = [1, 7, 30, 90] as const;
@@ -237,14 +237,14 @@ export default async function AdminAnalytics({ searchParams }: { searchParams: P
           <input type="hidden" name="range" value={days} />
           <label className="min-w-[180px] flex-1 basis-48">
             <span className="mb-1 block text-xs font-medium text-muted">Event</span>
-            <select name="name" defaultValue={name ?? ""} className={`${input} !border-mist`}>
+            <Select name="name" defaultValue={name ?? ""} className={`${input} !border-mist`}>
               <option value="">All events</option>
               {byName.map((r) => (
                 <option key={r.name} value={r.name}>
                   {r.name} ({r._count})
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="min-w-[220px] flex-[2] basis-64">
             <span className="mb-1 block text-xs font-medium text-muted">User</span>
@@ -252,13 +252,13 @@ export default async function AdminAnalytics({ searchParams }: { searchParams: P
           </label>
           <label className="w-36">
             <span className="mb-1 block text-xs font-medium text-muted">Rows</span>
-            <select name="size" defaultValue={String(perPage)} className={`${input} !border-mist`}>
+            <Select name="size" defaultValue={String(perPage)} className={`${input} !border-mist`}>
               {PAGE_SIZES.map((n) => (
                 <option key={n} value={n}>
                   {n} per page
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <div className="flex gap-2">
             <button type="submit" className={btn}>

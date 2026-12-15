@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { addCompanyAction } from "@/app/pitch-actions";
+import { Select } from "@/components/select";
+import Link from "@/components/nav-link";
+import { addCompanyAction, discoverCompaniesAction, saveTargetIndustriesAction } from "@/app/pitch-actions";
 import { SubmitButton } from "@/components/submit-button";
-import { btnSignal, Card, Empty, Flash, input, PAGE_SIZE, PageHeader, pageParam, Pagination, ScorePill, Segmented, TrackBadge } from "@/components/ui";
+import { btn, btnSignal, Card, Empty, Flash, input, PAGE_SIZE, PageHeader, pageParam, Pagination, ScorePill, Segmented, TrackBadge } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
-import { loadUserConfig } from "@/lib/config";
+import { loadConfig, loadUserConfig } from "@/lib/config";
 import { db } from "@/lib/db";
+import { formDefaults, getProfile, PRESET_INDUSTRIES } from "@/lib/kyc";
+import { DISCOVER_MAX_INDUSTRIES } from "@/lib/services";
 import { ME } from "@/lib/workspaces";
 
-export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<{ filter?: string }> }): Promise<Metadata> {
   const { filter } = await searchParams;
@@ -16,11 +18,12 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 }
 
 /** My Workspace: prospects for Red Star Standard, best fit first. */
-export default async function Companies({ searchParams }: { searchParams: Promise<{ error?: string; filter?: string; page?: string }> }) {
+export default async function Companies({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string; filter?: string; page?: string }> }) {
   const user = await requireOwner();
   const base = ME;
 
   const { industries } = await loadUserConfig(user.id);
+  const pitch = formDefaults(await loadConfig(), user, await getProfile(user.id)).pitch;
   const sp = await searchParams;
   const filter =
     sp.filter === "pitch"
@@ -36,7 +39,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-6">
-      <Flash error={sp.error} />
+      <Flash ok={sp.ok} error={sp.error} />
       <PageHeader
         eyebrow={`${total} compan${total === 1 ? "y" : "ies"}`}
         title="Companies"
@@ -54,7 +57,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
           />
           <Card>
             {companies.length === 0 ? (
-              <Empty>No companies yet. Add a prospect on the right; companies from scanned jobs show up here too.</Empty>
+              <Empty>No companies yet. Use “Scan for companies” on the right, add a prospect by hand, or scan for jobs: their companies show up here too.</Empty>
             ) : (
               <div className="divide-y divide-rule">
                 {companies.map((c) => (
@@ -78,7 +81,51 @@ export default async function Companies({ searchParams }: { searchParams: Promis
           </Card>
           <Pagination page={page} total={total} hrefFor={hrefFor} />
         </div>
-        <div className="self-start lg:sticky lg:top-24">
+        <div className="space-y-6 self-start lg:sticky lg:top-24">
+        <Card title="Find new companies">
+          <form action={discoverCompaniesAction} className="space-y-3">
+            <p className="text-xs leading-relaxed text-muted">
+              Searches the web for real companies in your target industries and adds the ones you do not have yet, scored and ready to research.
+            </p>
+            {industries.length === 0 ? (
+              <p className="text-sm text-ink-3">No industries selected. Choose some below.</p>
+            ) : (
+              <Select name="industry" defaultValue="" className={input} aria-label="Industry to scan">
+                <option value="">{industries.length > DISCOVER_MAX_INDUSTRIES ? `First ${DISCOVER_MAX_INDUSTRIES} of ${industries.length} industries` : `All ${industries.length} industries`}</option>
+                {industries.map((i) => (
+                  <option key={i.key} value={i.key}>
+                    {i.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+            <SubmitButton className={btnSignal} disabled={industries.length === 0} pending="Scanning…" blocking={{ title: "Scanning for new companies…", detail: "Searching the web for companies in your industries. This can take a minute or two." }}>
+              Scan for companies
+            </SubmitButton>
+          </form>
+          <details className="mt-4 border-t border-rule pt-3" open={industries.length === 0}>
+            <summary className="cursor-pointer text-sm font-medium text-ink">Industries to scan ({industries.length})</summary>
+            <form action={saveTargetIndustriesAction} className="mt-3 space-y-3 text-sm">
+              <div className="space-y-1.5">
+                {PRESET_INDUSTRIES.map((i) => (
+                  <label key={i.key} className="flex items-start gap-2">
+                    <input type="checkbox" name="industryKeys" value={i.key} defaultChecked={pitch.industryKeys.includes(i.key)} className="mt-1" />
+                    <span>{i.label}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="c-ind" className="text-xs font-medium text-ink-3">
+                  Other industries (one per line, optionally “Name: keyword, keyword”)
+                </label>
+                <textarea id="c-ind" name="customIndustries" rows={3} defaultValue={pitch.customIndustries.join("\n")} placeholder="Energy: solar, utilities, power" className={input} />
+              </div>
+              <SubmitButton className={btn} pending="Saving…">
+                Save industries
+              </SubmitButton>
+            </form>
+          </details>
+        </Card>
         <Card tone="dark" title="Add a prospect">
           <form action={addCompanyAction} className="space-y-3">
             <input name="name" required placeholder="Company name" className={input} />

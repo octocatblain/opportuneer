@@ -97,10 +97,10 @@ export function defaultConfig(): AppConfig {
     serviceLines,
     searchTerms,
     ai: {
-      providers: process.env.AI_PROVIDERS || "claude,openai,deepseek,gemini",
-      claudeModel: process.env.ANTHROPIC_MODEL || "claude-opus-5-5",
-      openaiModel: process.env.OPENAI_MODEL || "gpt-5",
-      geminiModel: process.env.GEMINI_MODEL || "gemini-flash-latest",
+      providers: "claude,openai,deepseek,gemini",
+      claudeModel: "claude-opus-5-5",
+      openaiModel: "gpt-5",
+      geminiModel: "gemini-flash-latest",
       // List prices; edit when a provider changes them. DeepSeek: peak-hour rates (off-peak is half). Gemini: 0 for the free tier.
       pricesUsd: {
         "claude-fable-5-2": { input: 8, output: 40 },

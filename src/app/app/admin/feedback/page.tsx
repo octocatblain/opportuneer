@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { deleteFeedbackAction, markAllFeedbackReadAction, saveFeedbackNoteAction, setFeedbackStatusAction } from "@/app/feedback-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Chip, PageHeader, input } from "@/components/ui";
@@ -8,7 +8,6 @@ import { db } from "@/lib/db";
 import { ATTACHMENT_TYPES, FEEDBACK_KINDS, fmtBytes, kindShort } from "@/lib/feedback-shared";
 import type { Prisma } from "@prisma/client";
 
-export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin: feedback" };
 
 type SP = { status?: string; kind?: string; q?: string };

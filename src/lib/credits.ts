@@ -359,7 +359,7 @@ export async function withCredits<T>(
 ): Promise<T> {
   const id = await chargeCredits(userId, action, track ?? ACTION_TRACK[action]);
   try {
-    const out = await withAiContext({ userId, ledgerId: id }, run);
+    const out = await withAiContext({ userId, ledgerId: id, task: action }, run);
     void logEvent("action_" + action, userId);
     const note = await Promise.resolve(describe?.(out)).catch(() => null);
     if (note) await db.creditLedger.update({ where: { id }, data: { note: note.slice(0, 200) } }).catch(() => {});
