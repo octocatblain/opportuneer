@@ -42,7 +42,7 @@ export async function DashboardView({ ws, searchParams }: { ws: Ws; searchParams
     }),
     showPitches
       ? db.company.findMany({
-          where: { userId, OR: [{ recommendation: "PITCH" }, { recommendBoth: true }], opportunities: { none: { track: "PITCH" } } },
+          where: { userId, prospect: true, OR: [{ recommendation: "PITCH" }, { recommendBoth: true }], opportunities: { none: { track: "PITCH" } } },
           orderBy: { score: "desc" },
           take: 8,
         })

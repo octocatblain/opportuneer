@@ -64,6 +64,7 @@ model Company {
   recommendation  Track? // primary route the app suggests
   recommendBoth   Boolean       @default(false)
   recommendReason String?
+  prospect        Boolean       @default(false) // a company to sell Red Star Standard services to (the Companies list); false for employers that only came from the job board
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   opportunities   Opportunity[]
@@ -71,6 +72,7 @@ model Company {
 
   @@unique([userId, name])
   @@index([userId])
+  @@index([userId, prospect])
 }
 
 model Opportunity {
@@ -500,4 +502,14 @@ model AiKey {
   createdAt DateTime @default(now())
 
   @@index([provider, enabled])
+}
+
+/// A target-industry preset (shown as a tick-box in Industries to scan, onboarding and profile). Seeded from src/config/profile.ts; editable under AI usage → Industries.
+model IndustryPreset {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  label     String
+  keywords  String[]
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
 }

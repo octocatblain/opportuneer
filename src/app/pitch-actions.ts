@@ -10,7 +10,7 @@ import type { DeckStatus } from "@prisma/client";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { loadConfig } from "@/lib/config";
-import { formDefaults, getProfile, PRESET_INDUSTRIES, saveSection } from "@/lib/kyc";
+import { formDefaults, getProfile, PRESET_INDUSTRIES, refreshIndustryPresets, saveSection } from "@/lib/kyc";
 import { detectIndustry } from "@/lib/scoring";
 import * as svc from "@/lib/services";
 import * as decks from "@/lib/pitch/decks";
@@ -53,6 +53,7 @@ export async function addCompanyAction(form: FormData) {
     const c = await svc.upsertCompany(user.id, name, {
       website: str(form, "website"),
       notes: str(form, "notes"),
+      prospect: true,
       industry: detectIndustry(name, str(form, "notes")),
     });
     await svc.rescoreCompany(user.id, c.id);
@@ -82,6 +83,7 @@ export async function saveTargetIndustriesAction(form: FormData) {
   const user = await requireOwner();
   const back = `${ME}/companies`;
   await attempt(back, async () => {
+    await refreshIndustryPresets();
     const preset = new Set(PRESET_INDUSTRIES.map((i) => i.key));
     const keys = form.getAll("industryKeys").map(String).filter((k) => preset.has(k));
     const custom = raw(form, "customIndustries").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 15);
@@ -120,6 +122,16 @@ export async function updateCompanyAction(form: FormData) {
     const jobs = await db.opportunity.findMany({ where: { userId: user.id, companyId: id, track: "JOB" }, select: { id: true } });
     for (const j of jobs) await svc.rescoreJob(user.id, j.id);
   }, "Saved and re-scored");
+}
+
+/** Promote a company that only came from the job board to a sales prospect (it then appears in the Companies list). */
+export async function addToProspectsAction(form: FormData) {
+  const user = await requireOwner();
+  const id = str(form, "id")!;
+  await attempt(`${ME}/companies/${id}`, async () => {
+    await db.company.findFirstOrThrow({ where: { id, userId: user.id }, select: { id: true } });
+    await db.company.update({ where: { id }, data: { prospect: true } });
+  }, "Added to your prospects. It now appears in the Companies list.");
 }
 
 export async function researchCompanyAction(form: FormData) {

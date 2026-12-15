@@ -38,6 +38,9 @@ import {
   PROVIDER_LABEL,
   STRONG_AREAS,
 } from "@/lib/ai/keys";
+import { addIndustryAction, deleteIndustryAction, updateIndustryAction } from "@/app/industry-actions";
+import { refreshIndustryPresets } from "@/lib/kyc";
+import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { ACTION_LABEL, actionLabel } from "@/lib/credits";
 
@@ -101,6 +104,8 @@ export default async function AiUsage({
   const status =
     sp.status === "ok" || sp.status === "failed" ? sp.status : undefined;
   const account = sp.account?.trim() || user.id; // a user id, "all" or "none"
+  await refreshIndustryPresets(true);
+  const industryRows = await db.industryPreset.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
   const [u, setup] = await Promise.all([
     aiUsageFor(account, {
       days,
@@ -259,6 +264,7 @@ export default async function AiUsage({
             label: "Providers and keys",
             badge: setup.reduce((n, p) => n + p.keys.length, 0),
           },
+          { id: "industries", label: "Industries", badge: industryRows.length },
         ]}
       >
         <Panel id="overview">
@@ -763,6 +769,56 @@ export default async function AiUsage({
                     </tbody>
                   </table>
                 </div>
+              )}
+            </Card>
+          </div>
+        </Panel>
+        <Panel id="industries">
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-lg font-semibold">Industries</h2>
+              <p className="text-sm text-muted">
+                The list offered under Industries to scan (Companies), in onboarding and in profiles. Keywords are whole words; end one with * to match any word starting with it. Saved in the database.
+              </p>
+            </div>
+            <Card title="Add an industry">
+              <form action={addIndustryAction} className="space-y-3 text-sm">
+                <input name="label" required maxLength={100} placeholder="Name, e.g. Real estate & property" className={input} />
+                <textarea name="keywords" required rows={3} placeholder="Keywords, comma or line separated, e.g. real estate, property*, landlord*, estate agent" className={input} />
+                <SubmitButton className={btnSignal} pending="Adding…">
+                  Add industry
+                </SubmitButton>
+              </form>
+            </Card>
+            <Card title={`Industries (${industryRows.length})`}>
+              {industryRows.length === 0 ? (
+                <Empty>No industries saved yet: the built-in list is in use. Add one to start your own list.</Empty>
+              ) : (
+                <ul className="divide-y divide-rule">
+                  {industryRows.map((r) => (
+                    <li key={r.id} className="py-3">
+                      <details>
+                        <summary className="cursor-pointer text-sm font-medium text-ink">
+                          {r.label} <span className="font-normal text-muted">· {r.keywords.length} keywords</span>
+                        </summary>
+                        <form action={updateIndustryAction} className="mt-3 space-y-2 text-sm">
+                          <input type="hidden" name="id" value={r.id} />
+                          <input name="label" required maxLength={100} defaultValue={r.label} className={input} />
+                          <textarea name="keywords" required rows={3} defaultValue={r.keywords.join(", ")} className={input} />
+                          <SubmitButton className={btn} pending="Saving…">
+                            Save
+                          </SubmitButton>
+                        </form>
+                        <form action={deleteIndustryAction} className="mt-2">
+                          <input type="hidden" name="id" value={r.id} />
+                          <SubmitButton className={btnGhost} pending="Deleting…" confirm="Delete this industry?">
+                            Delete
+                          </SubmitButton>
+                        </form>
+                      </details>
+                    </li>
+                  ))}
+                </ul>
               )}
             </Card>
           </div>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Select } from "@/components/select";
 import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
-import { createDeckAction, researchCompanyAction, startPitchAction, updateCompanyAction } from "@/app/pitch-actions";
+import { addToProspectsAction, createDeckAction, researchCompanyAction, startPitchAction, updateCompanyAction } from "@/app/pitch-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Breakdown, btn, btnGhost, Card, Chip, CostTag, Flash, input, OppRow, ScorePill, TrackBadge } from "@/components/ui";
 import { actionCosts } from "@/lib/credits";
@@ -44,6 +44,15 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
         <h1 className="page-title">{c.name}</h1>
         <ScorePill score={c.score} />
         <TrackBadge track={c.recommendation} both={c.recommendBoth} />
+        {!c.prospect && (
+          <form action={addToProspectsAction} className="flex items-center gap-2">
+            <input type="hidden" name="id" value={c.id} />
+            <Chip>Job-board employer, not a prospect</Chip>
+            <SubmitButton className={btn} pending="Adding…">
+              Add to prospects
+            </SubmitButton>
+          </form>
+        )}
         {c.website && (
           <a href={c.website.startsWith("http") ? c.website : `https://${c.website}`} target="_blank" className="text-sm link">
             {c.website}

@@ -58,7 +58,26 @@ const PRESET_SEARCH: Record<string, string[]> = {
 };
 
 export const PRESET_FAMILIES: TitleFamily[] = [...defaultFamilies, ...extraTitleFamilies.map((f) => ({ key: f.key, label: f.label, keywords: f.keywords, weight: f.weight }))];
-export const PRESET_INDUSTRIES: Industry[] = [...defaultIndustries, ...extraIndustries];
+const BUILT_IN_INDUSTRIES: Industry[] = [...defaultIndustries, ...extraIndustries];
+/**
+ * The industry presets. A live list: it starts as the built-in set and is replaced in place with the rows of the
+ * IndustryPreset table (edited under AI usage → Industries) by refreshIndustryPresets(), so every reader sees the change.
+ */
+export const PRESET_INDUSTRIES: Industry[] = [...BUILT_IN_INDUSTRIES];
+let industriesAt = 0;
+
+/** Load the presets from the database (cached for 30 seconds; pass force after an edit). Falls back to the built-in set if the table is empty. */
+export async function refreshIndustryPresets(force = false): Promise<Industry[]> {
+  if (!force && Date.now() - industriesAt < 30_000) return PRESET_INDUSTRIES;
+  try {
+    const rows = await db.industryPreset.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
+    PRESET_INDUSTRIES.splice(0, PRESET_INDUSTRIES.length, ...(rows.length ? rows.map((r) => ({ key: r.key, label: r.label, keywords: r.keywords })) : BUILT_IN_INDUSTRIES));
+    industriesAt = Date.now();
+  } catch {
+    // table not migrated yet: keep what we have
+  }
+  return PRESET_INDUSTRIES;
+}
 
 /** The app compares pay in USD: convert an amount in `currency` (unknown currencies count as USD). */
 const usdOf = (base: AppConfig, amount: number, currency: string) => {
@@ -333,7 +352,10 @@ export function missingSteps(row: Pick<UserProfile, "basicsDoneAt" | "jobDoneAt"
   return out;
 }
 
-export const getProfile = (userId: string) => db.userProfile.findUnique({ where: { userId } });
+export const getProfile = async (userId: string) => {
+  await refreshIndustryPresets();
+  return db.userProfile.findUnique({ where: { userId } });
+};
 
 /** Members must finish every step before using the Public Workspace; administrators are never forced. */
 type KycFlags = Pick<UserProfile, "basicsDoneAt" | "jobDoneAt" | "resumePath">;

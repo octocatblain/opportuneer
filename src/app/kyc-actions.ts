@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentSession, requireOwner } from "@/lib/auth";
 import { logEvent } from "@/lib/analytics";
-import { onboardingSteps, parseBasics, parseJobPrefs, parsePitchPrefs, removeResume, saveResume, saveSection } from "@/lib/kyc";
+import { onboardingSteps, parseBasics, parseJobPrefs, parsePitchPrefs, refreshIndustryPresets, removeResume, saveResume, saveSection } from "@/lib/kyc";
 import { db } from "@/lib/db";
 import { APP, ME } from "@/lib/workspaces";
 import { rescoreAll } from "@/lib/services";
@@ -45,6 +45,7 @@ export async function saveBasicsAction(form: FormData) {
 export async function saveJobPrefsAction(form: FormData) {
   const user = await me();
   const to = safeReturn(form);
+  await refreshIndustryPresets();
   const r = parseJobPrefs(form);
   if ("error" in r) await finish(user.id, to, "error", r.error);
   else await saveSection(user.id, "jobPrefs", r.ok);
@@ -58,6 +59,7 @@ export async function saveJobPrefsAction(form: FormData) {
 export async function savePitchPrefsAction(form: FormData) {
   const user = await requireOwner();
   const to = `${ME}/profile`;
+  await refreshIndustryPresets();
   const r = parsePitchPrefs(form);
   if ("error" in r) await finish(user.id, to, "error", r.error);
   else await saveSection(user.id, "pitchPrefs", r.ok);

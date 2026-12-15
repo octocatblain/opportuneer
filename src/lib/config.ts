@@ -30,7 +30,7 @@ import {
 } from "@/config/profile";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { db } from "@/lib/db";
-import { applyUserPrefs } from "@/lib/kyc";
+import { applyUserPrefs, refreshIndustryPresets } from "@/lib/kyc";
 
 export type AppConfig = {
   profile: typeof profile;
@@ -155,6 +155,7 @@ const scope = new AsyncLocalStorage<{ userId: string; value: AppConfig }>();
 /** The config for one account (global defaults + that account's saved profile sections). */
 export async function loadUserConfig(userId: string): Promise<AppConfig> {
   const base = await loadConfig();
+  await refreshIndustryPresets();
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true, email: true, name: true, kyc: true } });
   return user ? applyUserPrefs(base, user, user.kyc) : base;
 }

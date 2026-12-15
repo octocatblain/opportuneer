@@ -23,7 +23,7 @@ export default async function Decks({ searchParams }: { searchParams: Promise<{ 
   const companyFilter = sp.company ? await db.company.findFirst({ where: { id: sp.company, userId: user.id }, select: { id: true, name: true } }) : null;
   const [decks, companies, costs, brand] = await Promise.all([
     listDecks(user.id, { ...(status ? { status } : {}), ...(companyFilter ? { companyId: companyFilter.id } : {}) }),
-    db.company.findMany({ where: { userId: user.id }, orderBy: [{ score: { sort: "desc", nulls: "last" } }, { name: "asc" }], select: { id: true, name: true, research: true }, take: 300 }),
+    db.company.findMany({ where: { userId: user.id, OR: [{ prospect: true }, ...(companyFilter ? [{ id: companyFilter.id }] : [])] }, orderBy: [{ score: { sort: "desc", nulls: "last" } }, { name: "asc" }], select: { id: true, name: true, research: true }, take: 300 }),
     actionCosts(user.id),
     deckBrand(user.id, null),
   ]);

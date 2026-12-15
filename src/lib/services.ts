@@ -343,6 +343,7 @@ async function discoverCompaniesImpl(userId: string, industryKey?: string | null
             website: p.website && !/^null$/i.test(p.website) ? p.website.replace(/^https?:\/\//i, "").replace(/\/$/, "") : null,
             location: p.location && !/^null$/i.test(p.location) ? p.location : null,
             industry: picked[i].key,
+            prospect: true,
             notes: `Found by the company scan (${picked[i].label}).${p.why ? ` ${p.why}` : ""} Check it is real and a fit before pitching.`,
           });
           await rescoreCompany(userId, c.id);
@@ -477,6 +478,7 @@ async function startPitchImpl(userId: string, companyId: string) {
   const c = await db.company.findFirstOrThrow({ where: { id: companyId, userId } });
   const existing = await db.opportunity.findFirst({ where: { userId, companyId, track: "PITCH", stage: { notIn: ["LOST", "ARCHIVED"] } } });
   if (existing) return existing;
+  if (!c.prospect) await db.company.update({ where: { id: companyId }, data: { prospect: true } });
   const opp = await db.opportunity.create({
     data: { userId, track: "PITCH", title: `${cfg().company.name} pitch: ${c.name}`, companyId, source: "research", sourceId: `pitch-${companyId}-${Date.now()}`, fitScore: c.score, stage: "SHORTLISTED" },
   });
